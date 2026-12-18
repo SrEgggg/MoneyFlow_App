@@ -211,7 +211,7 @@ class _CalendarTabState extends ConsumerState<CalendarTab> {
                     ),
                   if (day.expenses > 0)
                     Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: Icon(
                         Icons.north_east,
                         color: Theme.of(context).colorScheme.error,

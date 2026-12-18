@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
-import '../../app/theme.dart';
+
 import '../../core/widgets/empty_state.dart';
 import '../../data/models/enums.dart';
 import '../../providers.dart';
@@ -67,8 +67,8 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
         focusElevation: 0,
         hoverElevation: 0,
         highlightElevation: 0,
-        backgroundColor: AppColors.primaryDark,
-        foregroundColor: AppColors.onPrimary,
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Theme.of(context).colorScheme.onPrimary,
         onPressed: () => context.push(Routes.createGoal),
         icon: const Icon(Icons.add),
         label: const Text('New Goal'),

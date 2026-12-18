@@ -1,4 +1,5 @@
 import '../../core/constants/categories.dart';
+import '../../core/widgets/app_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -59,7 +60,9 @@ class _NetWorthCard extends ConsumerWidget {
         child: cacheAsync.when(
           data: (days) => _buildLine(context, days),
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
+          error: (_, __) => const ErrorView(
+            message: 'Could not load chart data.',
+          ),
         ),
       ),
     );
@@ -156,7 +159,9 @@ class _DrawdownCard extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (_, __) => const ErrorView(
+          message: 'Could not load analytics data.',
+        ),
       ),
     );
   }
@@ -216,7 +221,9 @@ class _CategoryTrendsCard extends ConsumerWidget {
       child: txsAsync.when(
         data: (txs) => _build(context, txs),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (_, __) => const ErrorView(
+          message: 'Could not load analytics data.',
+        ),
       ),
     );
   }
@@ -457,7 +464,9 @@ class _CashFlowCard extends ConsumerWidget {
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
+          error: (_, __) => const ErrorView(
+            message: 'Could not load chart data.',
+          ),
         ),
       ),
     );

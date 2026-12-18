@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/achievements.dart';
@@ -99,7 +100,10 @@ class _AchievementsScreenState extends ConsumerState<AchievementsScreen>
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (_, __) => ErrorView(
+          message: 'Could not load achievements. Your saved data is unchanged.',
+          onRetry: () => ref.invalidate(earnedAchievementsProvider),
+        ),
       ),
     );
   }

@@ -16,26 +16,56 @@ class PerformanceScreen extends StatelessWidget {
           PopupMenuButton<String>(
             tooltip: 'Performance tools',
             onSelected: (route) => context.push(route),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              const PopupMenuItem(
                 value: Routes.performanceJournal,
-                child: Text('Journal'),
+                child: Row(
+                  children: [
+                    Icon(Icons.book_outlined, size: 20),
+                    SizedBox(width: 12),
+                    Text('Journal'),
+                  ],
+                ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: Routes.performanceReviews,
-                child: Text('Monthly reviews'),
+                child: Row(
+                  children: [
+                    Icon(Icons.assessment_outlined, size: 20),
+                    SizedBox(width: 12),
+                    Flexible(child: Text('Monthly reviews')),
+                  ],
+                ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: Routes.performanceStreaks,
-                child: Text('Streaks'),
+                child: Row(
+                  children: [
+                    Icon(Icons.fireplace_outlined, size: 20),
+                    SizedBox(width: 12),
+                    Text('Streaks'),
+                  ],
+                ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: Routes.performanceAchievements,
-                child: Text('Achievements'),
+                child: Row(
+                  children: [
+                    Icon(Icons.emoji_events_outlined, size: 20),
+                    SizedBox(width: 12),
+                    Text('Achievements'),
+                  ],
+                ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: Routes.performanceAdvanced,
-                child: Text('Advanced analytics'),
+                child: Row(
+                  children: [
+                    Icon(Icons.insights_outlined, size: 20),
+                    SizedBox(width: 12),
+                    Flexible(child: Text('Advanced analytics')),
+                  ],
+                ),
               ),
             ],
           ),

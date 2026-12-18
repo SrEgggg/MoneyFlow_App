@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../app/router.dart';
+import '../../../app/theme.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_ui.dart';
-import '../../../core/widgets/section_card.dart';
 import '../../../providers.dart';
 
-/// Account balances are current snapshots. Historical balance changes are not
-/// inferred from cash flow: manual reconciliations are not a balance ledger.
+/// Current account snapshots; cash flow is not a historical balance ledger.
 class TotalSavingsCard extends ConsumerWidget {
   const TotalSavingsCard({super.key});
   @override
@@ -22,44 +21,65 @@ class TotalSavingsCard extends ConsumerWidget {
           actionLabel: 'Retry',
           onAction: () => ref.invalidate(accountsProvider),
         ),
-        data: (accounts) => SectionCard(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Current Balance',
-                      style: Theme.of(context).textTheme.bodyMedium,
+        data: (accounts) {
+          final total = accounts.fold<double>(0, (sum, a) => sum + a.balance);
+          final colors = Theme.of(context).colorScheme;
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          final foreground = dark ? colors.onPrimary : colors.onSurface;
+          return Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              color: dark ? colors.primary : AppColorsLight.balanceCard,
+            ),
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Current Balance',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.titleMedium?.copyWith(color: foreground),
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => context.push(Routes.accounts),
-                    child: Text(accounts.isEmpty ? 'Add account' : 'Accounts'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpace.xs),
-              Text(
-                Money.of(
-                  context,
-                ).format(accounts.fold<double>(0, (sum, a) => sum + a.balance)),
-                style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                  fontSize: 36,
-                  color: Theme.of(context).colorScheme.onSurface,
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: foreground,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => context.push(Routes.accounts),
+                      child: Text(
+                        accounts.isEmpty ? 'Add account' : 'Accounts',
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: AppSpace.xs),
-              Text(
-                accounts.isEmpty
-                    ? 'Add an account to start tracking your balance.'
-                    : 'Across ${accounts.length} ${accounts.length == 1 ? 'account' : 'accounts'}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  Money.of(context).format(total),
+                  style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                    fontSize: 36,
+                    fontWeight: FontWeight.w700,
+                    color: foreground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  accounts.isEmpty
+                      ? 'Add an account to start tracking your balance.'
+                      : 'Across ${accounts.length} ${accounts.length == 1 ? 'account' : 'accounts'}',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: foreground),
+                ),
+              ],
+            ),
+          );
+        },
       );
 }

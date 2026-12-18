@@ -134,6 +134,7 @@ class _MoneyMovementDialogState extends ConsumerState<MoneyMovementDialog> {
             ),
           );
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
       messenger.showSnackBar(

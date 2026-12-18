@@ -93,6 +93,31 @@ class InlineNotice extends StatelessWidget {
   );
 }
 
+/// Friendly error boundary for AsyncValue error states, avoiding raw exception
+/// strings in the UI while offering a one-tap retry.
+class ErrorView extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  const ErrorView({
+    super.key,
+    this.message = 'Something went wrong. Your saved data is unchanged.',
+    this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: InlineNotice(
+        icon: Icons.error_outline,
+        message: message,
+        actionLabel: onRetry != null ? 'Retry' : null,
+        onAction: onRetry,
+      ),
+    ),
+  );
+}
+
 /// Keeps asynchronous controls disabled until they finish, including dialogs.
 class AsyncAction extends StatefulWidget {
   final Future<void> Function() action;

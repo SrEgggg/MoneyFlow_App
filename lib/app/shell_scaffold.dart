@@ -33,29 +33,29 @@ class AppShellScaffold extends StatelessWidget {
           height: 80,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: [
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home),
               label: 'Home',
             ),
             NavigationDestination(
-              icon: Icon(Icons.swap_horiz_outlined),
-              selectedIcon: Icon(Icons.swap_horiz),
+              icon: const Icon(Icons.swap_horiz_outlined),
+              selectedIcon: const Icon(Icons.swap_horiz),
               label: compact ? 'Activity' : 'Transactions',
               tooltip: 'Transactions',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.flag_outlined),
               selectedIcon: Icon(Icons.flag),
               label: 'Goals',
             ),
             NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(Icons.bar_chart),
+              icon: const Icon(Icons.bar_chart_outlined),
+              selectedIcon: const Icon(Icons.bar_chart),
               label: compact ? 'Trends' : 'Performance',
               tooltip: 'Performance',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.settings_outlined),
               selectedIcon: Icon(Icons.settings),
               label: 'Settings',

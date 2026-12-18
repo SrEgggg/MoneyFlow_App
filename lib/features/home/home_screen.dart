@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../app/router.dart';
+import '../../app/theme.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_ui.dart';
 import '../../core/widgets/section_card.dart';
@@ -198,15 +199,22 @@ class _QuickActions extends ConsumerWidget {
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 22;
     final buttons = <Widget>[
       for (final action in [
-        (TxType.income, 'Add income', Icons.add),
-        (TxType.expense, 'Add expense', Icons.remove),
-        (TxType.transfer, 'Transfer', Icons.swap_vert),
+        (TxType.income, 'Add income', Icons.add_circle_outline),
+        (TxType.expense, 'Add expense', Icons.remove_circle_outline),
+        (TxType.transfer, 'Transfer', Icons.swap_horiz),
       ])
         OutlinedButton(
           style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppSpace.md,
+              horizontal: AppSpace.sm,
+            ),
             backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-            side: BorderSide.none,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            side: BorderSide(
+              color: Theme.of(
+                context,
+              ).colorScheme.outline.withValues(alpha: .35),
+            ),
           ),
           onPressed: accounts.isEmpty
               ? null
@@ -243,19 +251,21 @@ class _QuickActions extends ConsumerWidget {
             children: [
               Icon(
                 action.$3,
-                size: 22,
-                color: accounts.isEmpty
-                    ? null
-                    : action.$1 == TxType.income
+                size: 26,
+                color: action.$1 == TxType.income
                     ? Theme.of(context).colorScheme.primary
                     : action.$1 == TxType.expense
                     ? Theme.of(context).colorScheme.error
-                    : Theme.of(context).brightness == Brightness.dark
-                    ? const Color(0xFF60A5FA)
-                    : const Color(0xFF2563EB),
+                    : transferColor(context),
               ),
-              const SizedBox(height: AppSpace.xs),
-              Text(action.$2, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text(
+                action.$2,
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+              ),
             ],
           ),
         ),
@@ -265,7 +275,7 @@ class _QuickActions extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final button in buttons)
-            Padding(padding: const EdgeInsets.only(bottom: 8), child: button),
+            Padding(padding: const EdgeInsets.only(bottom: 12), child: button),
         ],
       );
     }
@@ -274,7 +284,7 @@ class _QuickActions extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < buttons.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
+            if (i > 0) const SizedBox(width: 12),
             Expanded(child: buttons[i]),
           ],
         ],

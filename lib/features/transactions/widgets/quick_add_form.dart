@@ -120,6 +120,7 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
       final id = await notifier.add(tx);
       // Trigger recalc
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       // Reset for next entry
       _amountCtrl.clear();
       _notesCtrl.clear();
@@ -191,7 +192,7 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
         data: Theme.of(context).copyWith(
           colorScheme: Theme.of(context).colorScheme.copyWith(
             primary: Theme.of(context).colorScheme.primary,
-            onPrimary: AppColors.onPrimary,
+            onPrimary: Theme.of(context).colorScheme.onPrimary,
             surface: Theme.of(context).colorScheme.surfaceContainer,
             onSurface: Theme.of(context).colorScheme.onSurface,
           ),
@@ -545,44 +546,49 @@ class _AccountChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.primary;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: active
-              ? color.withValues(alpha: 0.18)
-              : Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active ? color : Colors.transparent,
-            width: 1.5,
+    return Semantics(
+      button: true,
+      selected: active,
+      label: '${account.name}, ${Money.of(context).compact(account.balance)}',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: active
+                ? color.withValues(alpha: 0.18)
+                : Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: active ? color : Colors.transparent,
+              width: 1.5,
+            ),
           ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              account.name,
-              style: TextStyle(
-                color: active ? color : Theme.of(context).colorScheme.onSurface,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                account.name,
+                style: TextStyle(
+                  color: active ? color : Theme.of(context).colorScheme.onSurface,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            Text(
-              Money.of(context).compact(account.balance),
-              style: TextStyle(
-                color: active
-                    ? color
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
+              Text(
+                Money.of(context).compact(account.balance),
+                style: TextStyle(
+                  color: active
+                      ? color
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/date_utils.dart';
@@ -29,7 +30,10 @@ class StreaksScreen extends ConsumerWidget {
           ],
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (_, __) => ErrorView(
+          message: 'Could not load streaks. Your saved data is unchanged.',
+          onRetry: () => ref.invalidate(streaksProvider),
+        ),
       ),
     );
   }

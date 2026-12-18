@@ -65,7 +65,10 @@ class TransactionDetailScreen extends ConsumerWidget {
           return _DetailBody(tx: tx);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (_, __) => ErrorView(
+          message: 'Could not load this transaction. Your saved data is unchanged.',
+          onRetry: () => ref.invalidate(transactionsProvider),
+        ),
       ),
     );
   }

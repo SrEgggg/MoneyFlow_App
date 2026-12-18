@@ -1,3 +1,4 @@
+import '../../../core/widgets/app_ui.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/money.dart';
@@ -26,15 +27,18 @@ class AccountTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xs,
+          vertical: AppSpace.sm,
+        ),
         child: Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Icon(type.icon, color: color, size: 20),
             ),
@@ -73,6 +77,7 @@ class AccountTile extends StatelessWidget {
                   color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),

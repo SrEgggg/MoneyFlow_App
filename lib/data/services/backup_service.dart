@@ -122,7 +122,7 @@ class BackupService {
     logger?.info('Restoring from JSON string (replace=$replace)...');
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, Object?>) {
-      final err = 'Backup file is not a JSON object';
+      const err = 'Backup file is not a JSON object';
       logger?.error(err);
       throw const FormatException('Backup file is not a JSON object');
     }

@@ -461,7 +461,7 @@ class _ScopeRow extends StatelessWidget {
                       child: Container(
                         width: 8,
                         height: 8,
-                        decoration: BoxDecoration(
+                        decoration: const BoxDecoration(
                           shape: BoxShape.circle,
                           color: AppColors.onPrimary,
                         ),

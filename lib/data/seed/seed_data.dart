@@ -106,21 +106,21 @@ class SeedRunner {
 
     // -- Accounts --
     final accounts = [
-      AccountRecord(
+      const AccountRecord(
         name: 'Cash',
         type: 'cash',
         balance: 8200,
         color: '#22C55E',
         sortOrder: 0,
       ),
-      AccountRecord(
+      const AccountRecord(
         name: 'BPI Savings',
         type: 'bank',
         balance: 38480,
         color: '#3B82F6',
         sortOrder: 1,
       ),
-      AccountRecord(
+      const AccountRecord(
         name: 'GCash',
         type: 'ewallet',
         balance: 5800,

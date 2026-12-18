@@ -164,6 +164,7 @@ class _PerformanceSummaryState extends ConsumerState<PerformanceSummary> {
                   const SizedBox(height: AppSpace.md),
                   SectionCard(
                     title: 'Income vs expenses',
+                    framed: false,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -229,6 +230,7 @@ class _PerformanceSummaryState extends ConsumerState<PerformanceSummary> {
                   if (categories.isNotEmpty)
                     SectionCard(
                       title: 'Spending by category',
+                      framed: false,
                       subtitle: 'Tap to view transactions',
                       child: Column(
                         children: [

@@ -76,7 +76,7 @@ GoRouter buildRouter() {
               GoRoute(
                 path: Routes.transactions,
                 builder: (c, s) => TransactionsScreen(
-                  showHistory: s.uri.queryParameters['tab'] == 'history',
+                  showHistory: s.uri.queryParameters['tab'] != 'add',
                 ),
                 routes: [
                   GoRoute(

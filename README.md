@@ -6,7 +6,7 @@ It is a manual tracker: it does not connect to banks or move real money. Records
 
 ## Features
 
-- **Accounts and transactions:** record income, expenses, withdrawals and transfers; search history and reuse custom categories.
+- **Accounts and transactions:** record income, expenses, withdrawals and transfers; browse a date-grouped ledger, filter calendar periods, search history and reuse custom categories. Filtered cash-flow totals exclude transfers.
 - **Savings goals:** set a target and date, track contributions and withdrawals, and review daily, weekly and monthly recommendations. Goals can have a photo and an activity history.
 - **Daily overview:** see current balances, recent transactions, today's activity and active goals.
 - **Performance:** explore period summaries, spending by category, a financial calendar, journals, streaks and monthly reviews.
@@ -23,6 +23,8 @@ These widget-test renders use synthetic financial records, not personal data. Th
 | Home | Performance |
 | --- | --- |
 | ![MoneyFlow Home in dark mode](docs/screenshots/home-dark.png) | ![MoneyFlow Performance in light mode](docs/screenshots/performance-light.png) |
+
+[Transaction ledger preview](docs/screenshots/transactions-dark.png)
 
 ## Run on Android
 

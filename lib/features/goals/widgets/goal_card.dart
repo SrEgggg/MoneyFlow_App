@@ -28,7 +28,12 @@ class GoalCard extends ConsumerWidget {
     );
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: .2),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
         child: Column(
@@ -57,7 +62,9 @@ class GoalCard extends ConsumerWidget {
             const SizedBox(height: AppSpace.xs),
             Text(
               Money.of(context).format(goal.currentAmount),
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
             const SizedBox(height: AppSpace.xs),
             Wrap(
@@ -82,16 +89,37 @@ class GoalCard extends ConsumerWidget {
               duration: AppMotion.duration(context),
               builder: (context, progress, _) => LinearProgressIndicator(
                 value: progress,
-                minHeight: 6,
+                minHeight: 8,
                 borderRadius: BorderRadius.circular(4),
                 semanticsLabel: '${goal.name} progress',
                 semanticsValue: '${(goal.progress * 100).round()} percent',
               ),
             ),
             const SizedBox(height: AppSpace.sm),
-            Text(
-              '${Money.of(context).format(remaining)} remaining${goal.targetDate == null ? '' : ' · Target ${D.dayMonth(goal.targetDate!)}'}',
-              style: Theme.of(context).textTheme.bodySmall,
+            Wrap(
+              spacing: AppSpace.lg,
+              runSpacing: AppSpace.sm,
+              children: [
+                for (final detail in [
+                  ('Remaining', Money.of(context).format(remaining)),
+                  if (goal.targetDate != null)
+                    ('Target date', D.dayMonth(goal.targetDate!)),
+                ])
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        detail.$1,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        detail.$2,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+              ],
             ),
             if (plan.message != null)
               Padding(

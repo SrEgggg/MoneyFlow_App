@@ -275,7 +275,7 @@ class _RecurringFormState extends ConsumerState<RecurringForm> {
             TextField(
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 hintText: 'e.g. Salary, Netflix, Rent',
               ),
               style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -475,7 +475,7 @@ class _RecurringFormState extends ConsumerState<RecurringForm> {
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
                     ),
-                    decoration: InputDecoration(hintText: '1'),
+                    decoration: const InputDecoration(hintText: '1'),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -514,7 +514,7 @@ class _RecurringFormState extends ConsumerState<RecurringForm> {
               controller: _notesCtrl,
               maxLines: 2,
               maxLength: 200,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 hintText: 'Add a note…',
                 counterText: '',
               ),

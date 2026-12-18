@@ -802,7 +802,7 @@ class _AboutSection extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
             'A personal savings tracker. No app-managed cloud sync. Data is stored locally; backups leave the app only when you export them. Device transfer behavior may depend on your operating system.',
             style: TextStyle(

@@ -183,7 +183,7 @@ class _SeeAllPill extends StatelessWidget {
               letterSpacing: 0.2,
             ),
           ),
-          SizedBox(width: 2),
+          const SizedBox(width: 2),
           Icon(
             Icons.chevron_right_rounded,
             color: Theme.of(context).colorScheme.primary,

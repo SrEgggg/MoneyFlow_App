@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/router.dart';
 import 'create_goal_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/date_utils.dart';
@@ -41,7 +42,10 @@ class GoalDetailScreen extends ConsumerWidget {
           return _Body(goal: goal);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (_, __) => ErrorView(
+          message: 'Could not load this goal. Your saved data is unchanged.',
+          onRetry: () => ref.invalidate(goalsProvider),
+        ),
       ),
     );
   }
@@ -215,6 +219,7 @@ class _Body extends ConsumerWidget {
             if (amount == null) return;
             try {
               await ref.read(goalsProvider.notifier).contribute(goal, amount);
+              HapticFeedback.mediumImpact();
             } catch (_) {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(

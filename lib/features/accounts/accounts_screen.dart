@@ -96,7 +96,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         ),
         data: (accounts) {
           if (accounts.isEmpty) {
-            return EmptyState(
+            return const EmptyState(
               icon: Icons.account_balance_wallet_outlined,
               title: 'No accounts yet',
               subtitle:

@@ -56,10 +56,10 @@ enum GoalKind {
 
   Color get color => switch (this) {
     GoalKind.emergency => AppColors.primary,
-    GoalKind.travel => Color(0xFF3B82F6),
-    GoalKind.gaming => Color(0xFFA855F7),
-    GoalKind.education => Color(0xFFEAB308),
-    GoalKind.custom => Color(0xFFF97316),
+    GoalKind.travel => const Color(0xFF3B82F6),
+    GoalKind.gaming => const Color(0xFFA855F7),
+    GoalKind.education => const Color(0xFFEAB308),
+    GoalKind.custom => const Color(0xFFF97316),
   };
 }
 

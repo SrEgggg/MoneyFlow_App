@@ -1,3 +1,5 @@
+import 'package:sqflite/sqflite.dart';
+
 import '../../core/utils/activity_summary.dart';
 
 import '../../core/utils/financial_day.dart';
@@ -102,11 +104,23 @@ class RecalculationService {
 
   Future<void> recomputeAll({int cutoffHour = 3}) async {
     final today = FinancialDay.today(cutoffHour: cutoffHour);
-    final all = await tx.all();
-    final earliest = all.isEmpty
-        ? today
-        : all.map((t) => t.occurredAt).reduce((a, b) => a.isBefore(b) ? a : b);
-    await recomputeFrom(earliest, cutoffHour: cutoffHour, replaceAll: true);
+    // Only the timestamp column is needed to find the earliest record, so
+    // avoid materialising every full transaction just to scan dates. Parsing
+    // in Dart (rather than SQL MIN) keeps mixed ISO formats comparable.
+    final rows = await (await tx.db.database).query(
+      'transactions',
+      columns: ['occurred_at'],
+    );
+    DateTime? earliest;
+    for (final row in rows) {
+      final at = DateTime.parse(row['occurred_at'] as String);
+      if (earliest == null || at.isBefore(earliest)) earliest = at;
+    }
+    await recomputeFrom(
+      earliest ?? today,
+      cutoffHour: cutoffHour,
+      replaceAll: true,
+    );
   }
 
   Future<double> _computeAllowance({int cutoffHour = 3}) async {
@@ -148,9 +162,15 @@ class RecalculationService {
       await tx.all(),
       await goals.allContributions(),
     );
+    final batch = (await streaks.db.database).batch();
     for (final streak in activity.streaks(DateTime.now())) {
-      await streaks.upsert(streak);
+      batch.insert(
+        'streaks',
+        streak.toRow(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
+    await batch.commit(noResult: true);
   }
 
   Future<void> _evaluateAchievements() async {
@@ -198,9 +218,11 @@ class RecalculationService {
       'reflector': journalCount >= 10,
     };
 
+    // Load earned ids once instead of issuing one query per achievement.
+    final earned = (await achievements.all()).map((a) => a.achievementId).toSet();
     final now = DateTime.now();
     for (final entry in checks.entries) {
-      if (entry.value && !(await achievements.has(entry.key))) {
+      if (entry.value && !earned.contains(entry.key)) {
         await achievements.award(entry.key, now);
       }
     }

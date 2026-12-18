@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/money.dart';
 import '../../data/models/budget.dart';
@@ -39,7 +39,10 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
       ),
       body: recurringAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (_, __) => ErrorView(
+          message: 'Could not load recurring rules. Your saved data is unchanged.',
+          onRetry: () => ref.invalidate(recurringProvider),
+        ),
         data: (rules) {
           if (rules.isEmpty) return const _EmptyState();
           return _RecurringBody(
@@ -127,7 +130,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
           backgroundColor: Theme.of(context).colorScheme.error,
           content: Text(
             'Run failed: $e',
-            style: const TextStyle(color: AppColors.onPrimary),
+            style: TextStyle(color: Theme.of(context).colorScheme.onError),
           ),
         ),
       );
@@ -197,7 +200,7 @@ class _RunAllCard extends StatelessWidget {
                 ),
                 child: running
                     ? Padding(
-                        padding: EdgeInsets.all(9),
+                        padding: const EdgeInsets.all(9),
                         child: CircularProgressIndicator(
                           strokeWidth: 2.4,
                           color: Theme.of(context).colorScheme.primary,
@@ -222,7 +225,7 @@ class _RunAllCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
                       'Posts overdue dates through today, up to 1,000 per run.',
                       style: TextStyle(

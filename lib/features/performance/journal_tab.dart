@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/moods.dart';
@@ -149,7 +150,7 @@ class _JournalTabState extends ConsumerState<JournalTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                   child: Text(
                     'Recent Entries',
                     style: TextStyle(
@@ -164,7 +165,10 @@ class _JournalTabState extends ConsumerState<JournalTab> {
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
+          error: (_, __) => ErrorView(
+            message: 'Could not load journal entries. Your saved data is unchanged.',
+            onRetry: () => ref.invalidate(journalProvider),
+          ),
         ),
       ],
     );

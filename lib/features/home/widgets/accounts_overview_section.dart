@@ -145,7 +145,7 @@ class _EmptyAccounts extends StatelessWidget {
                   color: Theme.of(context).colorScheme.primary,
                   size: 18,
                 ),
-                SizedBox(width: 10),
+                const SizedBox(width: 10),
                 Text(
                   'Add your first account',
                   style: TextStyle(
@@ -316,7 +316,7 @@ class _SeeAllPill extends StatelessWidget {
                   letterSpacing: 0.2,
                 ),
               ),
-              SizedBox(width: 2),
+              const SizedBox(width: 2),
               Icon(
                 Icons.chevron_right_rounded,
                 color: Theme.of(context).colorScheme.primary,

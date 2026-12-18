@@ -1,6 +1,7 @@
+import 'ledger_summary.dart';
+import '../../../core/utils/ledger_period.dart';
 import 'package:flutter/material.dart';
 
-import '../../../app/theme.dart';
 import '../../../core/constants/categories.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../data/models/enums.dart';
@@ -11,14 +12,21 @@ import 'tx_list_tile.dart';
 class TransactionList extends StatefulWidget {
   final List<TxRecord> txs;
   final void Function(TxRecord) onTap;
+  final DateTime? now;
 
-  const TransactionList({super.key, required this.txs, required this.onTap});
+  const TransactionList({
+    super.key,
+    required this.txs,
+    required this.onTap,
+    this.now,
+  });
 
   @override
   State<TransactionList> createState() => _TransactionListState();
 }
 
 class _TransactionListState extends State<TransactionList> {
+  LedgerPeriod _period = LedgerPeriod.all;
   TxType? _typeFilter;
   String? _categoryFilter;
   String? _accountFilter;
@@ -41,6 +49,7 @@ class _TransactionListState extends State<TransactionList> {
     );
     if (picked == null) return;
     setState(() {
+      _period = LedgerPeriod.all;
       _startDate = picked;
       if (_endDate != null && _endDate!.isBefore(picked)) {
         _endDate = null;
@@ -55,7 +64,10 @@ class _TransactionListState extends State<TransactionList> {
       helpText: 'End date',
     );
     if (picked == null) return;
-    setState(() => _endDate = picked);
+    setState(() {
+      _period = LedgerPeriod.all;
+      _endDate = picked;
+    });
   }
 
   Future<DateTime?> _pickDate({
@@ -73,7 +85,7 @@ class _TransactionListState extends State<TransactionList> {
         data: Theme.of(context).copyWith(
           colorScheme: Theme.of(context).colorScheme.copyWith(
             primary: Theme.of(context).colorScheme.primary,
-            onPrimary: AppColors.onPrimary,
+            onPrimary: Theme.of(context).colorScheme.onPrimary,
             surface: Theme.of(context).colorScheme.surfaceContainer,
             onSurface: Theme.of(context).colorScheme.onSurface,
           ),
@@ -86,7 +98,7 @@ class _TransactionListState extends State<TransactionList> {
   @override
   Widget build(BuildContext context) {
     if (widget.txs.isEmpty) {
-      return Center(
+      return SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(
@@ -94,7 +106,7 @@ class _TransactionListState extends State<TransactionList> {
             children: [
               Icon(
                 Icons.receipt_long,
-                size: 56,
+                size: 32,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               const SizedBox(height: 12),
@@ -108,7 +120,7 @@ class _TransactionListState extends State<TransactionList> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Add your first one with Quick Add',
+                'Use Income or Expense below to record your first entry.',
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -134,7 +146,9 @@ class _TransactionListState extends State<TransactionList> {
       ..sort();
 
     final searchLower = _search.trim().toLowerCase();
+    final now = widget.now ?? DateTime.now();
     final filtered = widget.txs.where((t) {
+      if (!_period.contains(t.occurredAt, now)) return false;
       if (_typeFilter != null && t.type != _typeFilter) return false;
       if (_categoryFilter != null && t.category != _categoryFilter) {
         return false;
@@ -176,13 +190,13 @@ class _TransactionListState extends State<TransactionList> {
         if (t.occurredAt.isAfter(endInclusive)) return false;
       }
       return true;
-    }).toList();
+    }).toList()..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
 
-    // Group by financial day
+    // Group by local calendar date
     final groups = <String, List<TxRecord>>{};
     final groupOrder = <String>[];
     for (final t in filtered) {
-      final key = D.fullDate(t.occurredAt);
+      final key = D.fullDate(t.occurredAt.toLocal());
       if (!groups.containsKey(key)) {
         groups[key] = [];
         groupOrder.add(key);
@@ -193,162 +207,229 @@ class _TransactionListState extends State<TransactionList> {
     final rows = <Object>[
       for (final day in groupOrder) ...[day, ...groups[day]!],
     ];
-    return Column(
-      children: [
-        // Search bar
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: TextField(
-            controller: _searchCtrl,
-            onChanged: (v) => setState(() => _search = v),
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontSize: 14,
-            ),
-            decoration: InputDecoration(
-              hintText: 'Search notes, categories, accounts…',
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                size: 18,
+    final controls = <Widget>[
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            for (final period in LedgerPeriod.values)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(period.label),
+                  tooltip: period.hint,
+                  selected:
+                      _period == period &&
+                      _startDate == null &&
+                      _endDate == null,
+                  onSelected: (_) => setState(() {
+                    _period = period;
+                    _startDate = null;
+                    _endDate = null;
+                  }),
+                ),
               ),
-              suffixIcon: _search.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: Icon(
-                        Icons.close,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        size: 18,
-                      ),
-                      onPressed: () {
-                        _searchCtrl.clear();
-                        setState(() => _search = '');
-                      },
+          ],
+        ),
+      ),
+      // Search bar
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: TextField(
+          controller: _searchCtrl,
+          onChanged: (v) => setState(() => _search = v),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontSize: 14,
+          ),
+          decoration: InputDecoration(
+            hintText: 'Search notes, categories, accounts…',
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              size: 18,
+            ),
+            suffixIcon: _search.isEmpty
+                ? null
+                : IconButton(
+                    icon: Icon(
+                      Icons.close,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      size: 18,
                     ),
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() => _search = '');
+                    },
+                  ),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
             ),
           ),
         ),
-        // Date range row
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: _DateRangeChip(
-                  icon: Icons.event_outlined,
-                  label: _startDate == null
-                      ? 'Start'
-                      : D.shortDate(_startDate!),
-                  active: _startDate != null,
-                  onTap: _pickStart,
-                  onClear: _startDate == null
-                      ? null
-                      : () => setState(() => _startDate = null),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _DateRangeChip(
-                  icon: Icons.event_outlined,
-                  label: _endDate == null ? 'End' : D.shortDate(_endDate!),
-                  active: _endDate != null,
-                  onTap: _pickEnd,
-                  onClear: _endDate == null
-                      ? null
-                      : () => setState(() => _endDate = null),
-                ),
-              ),
-            ],
-          ),
+      ),
+      ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: const Icon(Icons.tune),
+        title: Text(
+          'Filters${[_typeFilter, _categoryFilter, _accountFilter, _startDate, _endDate].where((v) => v != null).isEmpty ? '' : ' · active'}',
         ),
-        // Filter row
-        SizedBox(
-          height: 44,
-          child: ListView(
+        children: [
+          // Date range row
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _DateRangeChip(
+                    icon: Icons.event_outlined,
+                    label: _startDate == null
+                        ? 'Start'
+                        : D.shortDate(_startDate!),
+                    active: _startDate != null,
+                    onTap: _pickStart,
+                    onClear: _startDate == null
+                        ? null
+                        : () => setState(() => _startDate = null),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _DateRangeChip(
+                    icon: Icons.event_outlined,
+                    label: _endDate == null ? 'End' : D.shortDate(_endDate!),
+                    active: _endDate != null,
+                    onTap: _pickEnd,
+                    onClear: _endDate == null
+                        ? null
+                        : () => setState(() => _endDate = null),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Filter row
+          SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             scrollDirection: Axis.horizontal,
-            children: [
-              _FilterChip(
-                label: _typeFilter?.label ?? 'All Types',
-                icon: Icons.swap_vert,
-                active: _typeFilter != null,
-                onTap: () async {
-                  final v = await _pickType();
-                  setState(() => _typeFilter = v);
-                },
-                onClear: _typeFilter == null
-                    ? null
-                    : () => setState(() => _typeFilter = null),
-              ),
-              const SizedBox(width: 8),
-              _FilterChip(
-                label: _categoryFilter == null
-                    ? 'All Categories'
-                    : Categories.resolve(context, _categoryFilter!).name,
-                icon: Icons.category_outlined,
-                active: _categoryFilter != null,
-                onTap: () async {
-                  final v = await _pickCategory(allCategories);
-                  setState(() => _categoryFilter = v);
-                },
-                onClear: _categoryFilter == null
-                    ? null
-                    : () => setState(() => _categoryFilter = null),
-              ),
-              const SizedBox(width: 8),
-              _FilterChip(
-                label: _accountFilter ?? 'All Accounts',
-                icon: Icons.account_balance_wallet_outlined,
-                active: _accountFilter != null,
-                onTap: () async {
-                  final v = await _pickAccount(allAccounts);
-                  setState(() => _accountFilter = v);
-                },
-                onClear: _accountFilter == null
-                    ? null
-                    : () => setState(() => _accountFilter = null),
-              ),
-            ],
+            child: Row(
+              children: [
+                _FilterChip(
+                  label: _typeFilter?.label ?? 'All Types',
+                  icon: Icons.swap_vert,
+                  active: _typeFilter != null,
+                  onTap: () async {
+                    final v = await _pickType();
+                    if (mounted) setState(() => _typeFilter = v);
+                  },
+                  onClear: _typeFilter == null
+                      ? null
+                      : () => setState(() => _typeFilter = null),
+                ),
+                const SizedBox(width: 8),
+                _FilterChip(
+                  label: _categoryFilter == null
+                      ? 'All Categories'
+                      : Categories.resolve(context, _categoryFilter!).name,
+                  icon: Icons.category_outlined,
+                  active: _categoryFilter != null,
+                  onTap: () async {
+                    final v = await _pickCategory(allCategories);
+                    if (mounted) setState(() => _categoryFilter = v);
+                  },
+                  onClear: _categoryFilter == null
+                      ? null
+                      : () => setState(() => _categoryFilter = null),
+                ),
+                const SizedBox(width: 8),
+                _FilterChip(
+                  label: _accountFilter ?? 'All Accounts',
+                  icon: Icons.account_balance_wallet_outlined,
+                  active: _accountFilter != null,
+                  onTap: () async {
+                    final v = await _pickAccount(allAccounts);
+                    if (mounted) setState(() => _accountFilter = v);
+                  },
+                  onClear: _accountFilter == null
+                      ? null
+                      : () => setState(() => _accountFilter = null),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ];
+    final income = filtered
+        .where((t) => t.type == TxType.income)
+        .fold<int>(0, (sum, t) => sum + (t.amount * 100).round());
+    final expenses = filtered
+        .where((t) => t.type == TxType.expense)
+        .fold<int>(0, (sum, t) => sum + (t.amount * 100).round());
+    final colors = Theme.of(context).colorScheme;
+    return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverToBoxAdapter(child: Column(children: controls)),
+        SliverToBoxAdapter(
+          child: LedgerSummary(
+            income: income,
+            expenses: expenses,
+            count: filtered.length,
           ),
         ),
-        const SizedBox(height: 4),
-        Expanded(
-          child: filtered.isEmpty
-              ? Center(
+        if (filtered.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'No transactions match your filters',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (context, i) {
+              final row = rows[i];
+              if (row is String) {
+                return Container(
+                  color: colors.surface,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   child: Text(
-                    'No transactions match your filters',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    row,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) {
-                    final row = rows[i];
-                    if (row is String) {
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-                        child: Text(
-                          row,
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                      );
-                    }
-                    final tx = row as TxRecord;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: TxListTile(tx: tx, onTap: () => widget.onTap(tx)),
-                    );
-                  },
+                );
+              }
+              final tx = row as TxRecord;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    TxListTile(
+                      tx: tx,
+                      ledger: true,
+                      onTap: () => widget.onTap(tx),
+                    ),
+                    const Divider(height: 1),
+                  ],
                 ),
-        ),
+              );
+            },
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );
   }
@@ -365,7 +446,7 @@ class _TransactionListState extends State<TransactionList> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -422,7 +503,7 @@ class _TransactionListState extends State<TransactionList> {
           shrinkWrap: true,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -467,7 +548,7 @@ class _TransactionListState extends State<TransactionList> {
           shrinkWrap: true,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -512,64 +593,15 @@ class _FilterChip extends StatelessWidget {
     this.onClear,
   });
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: active
-                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.18)
-                : Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: active
-                  ? Theme.of(context).colorScheme.primary
-                  : Colors.transparent,
-              width: 1.2,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: active
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: active
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.onSurface,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (onClear != null) ...[
-                const SizedBox(width: 4),
-                GestureDetector(
-                  onTap: onClear,
-                  child: Icon(
-                    Icons.close,
-                    size: 14,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => InputChip(
+    avatar: Icon(icon, size: 18),
+    label: Text(label),
+    selected: active,
+    onPressed: onTap,
+    onDeleted: onClear,
+    deleteButtonTooltipMessage: 'Clear $label filter',
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+  );
 }
 
 class _DateRangeChip extends StatelessWidget {
@@ -588,60 +620,15 @@ class _DateRangeChip extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: active
-              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.18)
-              : Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active
-                ? Theme.of(context).colorScheme.primary
-                : Colors.transparent,
-            width: 1.2,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: active
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: active
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.onSurface,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (onClear != null)
-              GestureDetector(
-                onTap: onClear,
-                child: Icon(
-                  Icons.close,
-                  size: 14,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => InputChip(
+    avatar: Icon(icon, size: 18),
+    label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    tooltip: label,
+    selected: active,
+    showCheckmark: false,
+    onPressed: onTap,
+    onDeleted: onClear,
+    deleteButtonTooltipMessage: 'Clear $label date',
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+  );
 }

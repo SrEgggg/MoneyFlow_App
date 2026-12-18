@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'status_dot.dart';
 
-/// Reusable card surface with optional title row. Premium dark card with
-/// subtle radius, generous padding, and consistent typography scale.
+/// Shared section surface with optional heading and action.
 class SectionCard extends StatelessWidget {
   final String? title;
   final String? subtitle;
@@ -35,7 +34,7 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = Container(
+    final card = Ink(
       decoration: framed
           ? BoxDecoration(
               color:
@@ -44,13 +43,12 @@ class SectionCard extends StatelessWidget {
               border: Border.all(
                 color: Theme.of(
                   context,
-                ).colorScheme.outline.withValues(alpha: 0.35),
+                ).colorScheme.outline.withValues(alpha: 0.2),
                 width: 1,
               ),
             )
           : null,
       padding: framed ? padding : EdgeInsets.zero,
-      margin: margin,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -60,13 +58,13 @@ class SectionCard extends StatelessWidget {
               children: [
                 if (titleIcon != null) ...[
                   Container(
-                    width: 28,
-                    height: 28,
+                    width: 30,
+                    height: 30,
                     decoration: BoxDecoration(
                       color:
                           (titleIconColor ??
                                   Theme.of(context).colorScheme.primary)
-                              .withValues(alpha: 0.18),
+                              .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
@@ -74,7 +72,7 @@ class SectionCard extends StatelessWidget {
                       color:
                           titleIconColor ??
                           Theme.of(context).colorScheme.primary,
-                      size: 15,
+                      size: 16,
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
@@ -85,7 +83,8 @@ class SectionCard extends StatelessWidget {
                     children: [
                       Text(
                         title!,
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
@@ -96,7 +95,7 @@ class SectionCard extends StatelessWidget {
                               context,
                             ).colorScheme.onSurfaceVariant,
                             fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ],
@@ -106,19 +105,27 @@ class SectionCard extends StatelessWidget {
                 if (trailing != null) trailing!,
               ],
             ),
-            const SizedBox(height: AppSpace.xs),
+            const SizedBox(height: AppSpace.md),
           ],
           child,
         ],
       ),
     );
-    if (onTap == null) return card;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        onTap: onTap,
-        child: card,
+    if (onTap == null) {
+      return Padding(
+        padding: margin,
+        child: Material(color: Colors.transparent, child: card),
+      );
+    }
+    return Padding(
+      padding: margin,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          onTap: onTap,
+          child: card,
+        ),
       ),
     );
   }

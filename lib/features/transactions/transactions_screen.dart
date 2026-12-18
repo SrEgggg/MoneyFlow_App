@@ -1,3 +1,4 @@
+import '../../data/models/enums.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,7 +12,7 @@ import 'widgets/transaction_list.dart';
 /// Main Transactions tab with Quick Add and History sub-tabs.
 class TransactionsScreen extends ConsumerStatefulWidget {
   final bool showHistory;
-  const TransactionsScreen({super.key, this.showHistory = false});
+  const TransactionsScreen({super.key, this.showHistory = true});
 
   @override
   ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
@@ -20,6 +21,7 @@ class TransactionsScreen extends ConsumerStatefulWidget {
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tab;
+  TxType _entryType = TxType.expense;
 
   @override
   void initState() {
@@ -29,6 +31,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
       initialIndex: widget.showHistory ? 1 : 0,
       vsync: this,
     );
+    _tab.addListener(_tabChanged);
   }
 
   @override
@@ -39,8 +42,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     }
   }
 
+  void _tabChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _tab.removeListener(_tabChanged);
     _tab.dispose();
     super.dispose();
   }
@@ -74,12 +82,55 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
           ),
         ),
       ),
+      bottomNavigationBar: _tab.index != 1
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Row(
+                  children: [
+                    for (final type in [TxType.income, TxType.expense]) ...[
+                      if (type == TxType.expense) const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: type == TxType.income
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.error,
+                            foregroundColor: type == TxType.income
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : Theme.of(context).colorScheme.onError,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                          ),
+                          onPressed: () {
+                            setState(() => _entryType = type);
+                            _tab.animateTo(0);
+                          },
+                          icon: Icon(
+                            type == TxType.income ? Icons.add : Icons.remove,
+                          ),
+                          label: Text(
+                            type == TxType.income ? 'Income' : 'Expense',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
       body: TabBarView(
         controller: _tab,
         children: [
           // Quick Add: needs accounts for the account dropdown.
           accountsAsync.when(
             data: (accounts) => QuickAddForm(
+              key: ValueKey(_entryType),
+              initialType: _entryType,
               accounts: accounts,
               onSaved: () => _tab.animateTo(1),
             ),

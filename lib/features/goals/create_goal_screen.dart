@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../app/theme.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/models.dart';
 import '../../providers.dart';
@@ -234,7 +233,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
           const SizedBox(height: 8),
           TextField(
             controller: _nameCtrl,
-            decoration: InputDecoration(hintText: 'e.g. Emergency Fund'),
+            decoration: const InputDecoration(hintText: 'e.g. Emergency Fund'),
           ),
           const SizedBox(height: 20),
           const _Label(text: 'Target Amount'),
@@ -280,7 +279,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                   data: Theme.of(context).copyWith(
                     colorScheme: Theme.of(context).colorScheme.copyWith(
                       primary: Theme.of(context).colorScheme.primary,
-                      onPrimary: AppColors.onPrimary,
+                      onPrimary: Theme.of(context).colorScheme.onPrimary,
                       surface: Theme.of(context).colorScheme.surfaceContainer,
                       onSurface: Theme.of(context).colorScheme.onSurface,
                     ),

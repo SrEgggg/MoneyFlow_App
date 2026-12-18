@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -120,7 +121,10 @@ class _MonthReviewCard extends ConsumerWidget {
           padding: EdgeInsets.symmetric(vertical: 12),
           child: Center(child: CircularProgressIndicator()),
         ),
-        error: (e, _) => Text('Error: $e'),
+        error: (_, __) => const InlineNotice(
+          icon: Icons.error_outline,
+          message: 'Could not load this month.',
+        ),
       ),
     );
   }
