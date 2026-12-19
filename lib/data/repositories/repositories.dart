@@ -10,3 +10,4 @@ export 'journal_repo.dart';
 export 'cache_repo.dart';
 export 'streak_repo.dart';
 export 'achievement_repo.dart';
+export 'device_prefs_repo.dart';

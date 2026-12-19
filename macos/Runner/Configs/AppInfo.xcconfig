@@ -1,10 +1,10 @@
 // Application-level settings for the Runner target.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = savings_app
+PRODUCT_NAME = MoneyFlow
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.savingsApp
+PRODUCT_BUNDLE_IDENTIFIER = mhart.moneyflow
 
 // Set publisher-owned copyright metadata before distributing a macOS build.
 PRODUCT_COPYRIGHT =

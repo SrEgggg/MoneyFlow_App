@@ -152,6 +152,8 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Restore'));
+      await settle(tester);
       await tester.tap(find.text('Restore'));
       await settle(tester);
       expect(find.text('Replace data with this backup?'), findsNothing);

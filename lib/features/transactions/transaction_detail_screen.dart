@@ -1,6 +1,7 @@
 import '../../core/widgets/app_ui.dart';
 import 'widgets/category_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -32,7 +33,15 @@ class TransactionDetailScreen extends ConsumerWidget {
               if (tx == null) return const SizedBox.shrink();
               return Row(
                 children: [
-                  if (tx.type != TxType.transfer)
+                  if (tx.type != TxType.transfer) ...[
+                    AsyncAction(
+                      action: () => _repeatTx(context, ref, tx),
+                      builder: (busy, run) => IconButton(
+                        tooltip: 'Repeat transaction',
+                        icon: const Icon(Icons.copy_outlined),
+                        onPressed: busy ? null : run,
+                      ),
+                    ),
                     AsyncAction(
                       action: () => _editTx(context, ref, tx),
                       builder: (busy, run) => IconButton(
@@ -41,6 +50,7 @@ class TransactionDetailScreen extends ConsumerWidget {
                         onPressed: busy ? null : run,
                       ),
                     ),
+                  ],
                   AsyncAction(
                     action: () => _confirmDelete(context, ref, tx),
                     builder: (busy, run) => IconButton(
@@ -68,6 +78,68 @@ class TransactionDetailScreen extends ConsumerWidget {
         error: (_, __) => ErrorView(
           message: 'Could not load this transaction. Your saved data is unchanged.',
           onRetry: () => ref.invalidate(transactionsProvider),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _repeatTx(
+    BuildContext context,
+    WidgetRef ref,
+    TxRecord tx,
+  ) async {
+    final now = DateTime.now();
+    final copy = TxRecord(
+      amount: tx.amount,
+      type: tx.type,
+      category: tx.category,
+      account: tx.account,
+      occurredAt: now,
+      notes: tx.notes,
+      tags: tx.tags,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final notifier = ref.read(transactionsProvider.notifier);
+    int newId;
+    try {
+      newId = await notifier.add(copy);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not repeat transaction. Please try again.'),
+          ),
+        );
+      }
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    var undoing = false;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Transaction repeated for today.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            if (undoing) return;
+            undoing = true;
+            try {
+              await notifier.undoAdded(copy.copyWith(id: newId));
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Repeated entry undone.')),
+              );
+            } catch (_) {
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Could not undo. Review History.'),
+                ),
+              );
+            }
+          },
         ),
       ),
     );

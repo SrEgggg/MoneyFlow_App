@@ -23,7 +23,7 @@ class AppDatabase {
   Future<void> upgradeForTesting(int oldVersion) async =>
       _onUpgrade(await database, oldVersion, currentVersion);
 
-  static const int currentVersion = 7;
+  static const int currentVersion = 8;
 
   Database? _db;
 
@@ -244,6 +244,7 @@ class AppDatabase {
     );
 
     batch.execute(customCategoriesSchema);
+    batch.execute(devicePreferencesSchema);
     await batch.commit(noResult: true);
     await _accountNameGuards(db);
   }
@@ -335,7 +336,10 @@ class AppDatabase {
         );
       }
     }
-    // Future versions: `if (oldVersion < 3) { ... }`
+    if (oldVersion < 8) {
+      await db.execute(devicePreferencesSchema);
+    }
+    // Future versions: `if (oldVersion < 9) { ... }`
   }
 
   Future<void> _accountNameGuards(Database db) async {
@@ -358,6 +362,7 @@ class AppDatabase {
     final db = await database;
     await db.transaction((txn) async {
       final tables = [
+        'device_preferences',
         'custom_categories',
         'recurring_transactions',
         'budgets',
@@ -401,5 +406,12 @@ CREATE TABLE IF NOT EXISTS custom_categories (
  icon_key TEXT NOT NULL,
  color_value INTEGER NOT NULL,
  is_archived INTEGER NOT NULL DEFAULT 0
+)
+''';
+
+const devicePreferencesSchema = '''
+CREATE TABLE IF NOT EXISTS device_preferences (
+ key TEXT PRIMARY KEY,
+ value TEXT NOT NULL
 )
 ''';

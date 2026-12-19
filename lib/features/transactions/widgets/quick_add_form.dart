@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/constants/categories.dart';
+import '../../../core/utils/amount_expression.dart';
 import '../../../core/utils/date_utils.dart';
 
 import '../../../core/utils/money.dart';
@@ -45,6 +46,7 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
   String? _categoryId;
   String? _accountId;
   bool _saving = false;
+  bool _defaultsApplied = false;
   DateTime _date = DateTime.now();
 
   @override
@@ -52,39 +54,121 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
     super.initState();
     _type = widget.initialType;
     _date = widget.initialDate ?? DateTime.now();
-    // Default account = first one
+    // Default account = first one (overridden once device prefs load if valid)
     if (widget.accounts.isNotEmpty) {
       _accountId = widget.accounts.first.name;
     }
     // Default category
     _categoryId = Categories.all(kind: _type.name).first.id;
+    _amountCtrl.addListener(_onAmountChanged);
     // Focus amount field on next frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _amountFocus.requestFocus();
     });
   }
 
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _amountCtrl.removeListener(_onAmountChanged);
     _amountCtrl.dispose();
     _notesCtrl.dispose();
     _amountFocus.dispose();
     super.dispose();
   }
 
+  void _applyStoredDefaults(BuildContext context) {
+    if (_defaultsApplied) return;
+    final prefs = ref.read(devicePrefsProvider).valueOrNull;
+    if (prefs == null) return;
+    _defaultsApplied = true;
+    if (prefs.lastAccount != null &&
+        widget.accounts.any((a) => a.name == prefs.lastAccount)) {
+      _accountId = prefs.lastAccount;
+    }
+    final rememberedCat = _type == TxType.income
+        ? prefs.lastIncomeCategory
+        : prefs.lastExpenseCategory;
+    if (rememberedCat != null &&
+        Categories.available(context, _type.name)
+            .any((c) => c.id == rememberedCat)) {
+      _categoryId = rememberedCat;
+    }
+  }
+
   void _setType(TxType t) {
+    final prefs = ref.read(devicePrefsProvider).valueOrNull;
+    final remembered = t == TxType.income
+        ? prefs?.lastIncomeCategory
+        : prefs?.lastExpenseCategory;
+    final available = Categories.available(context, t.name);
     setState(() {
       _type = t;
       _categoryId =
-          (t == TxType.income ? Categories.income : Categories.expense)
-              .first
-              .id;
+          remembered != null && available.any((c) => c.id == remembered)
+          ? remembered
+          : available.first.id;
     });
+  }
+
+  void _appendOperator(String op) {
+    if (_saving) return;
+    final current = _amountCtrl.text;
+    if (current.trim().isEmpty) return;
+    _amountCtrl.text = '$current$op';
+    _amountCtrl.selection = TextSelection.collapsed(
+      offset: _amountCtrl.text.length,
+    );
+  }
+
+  void _resolveExpression() {
+    final value = AmountExpression.evaluate(_amountCtrl.text);
+    if (value == null) return;
+    final formatted = value % 1 == 0
+        ? value.toStringAsFixed(0)
+        : value.toStringAsFixed(2);
+    _amountCtrl.text = formatted;
+    _amountCtrl.selection = TextSelection.collapsed(offset: formatted.length);
+  }
+
+  Future<String?> _budgetAlertFor(TxRecord tx) async {
+    if (tx.type != TxType.expense) return null;
+    try {
+      final budgets = ref.read(budgetsProvider).valueOrNull ?? [];
+      final monthKey =
+          '${tx.occurredAt.year.toString().padLeft(4, '0')}'
+          '-${tx.occurredAt.month.toString().padLeft(2, '0')}';
+      final matching = budgets
+          .where(
+            (b) =>
+                b.category == tx.category &&
+                (b.monthKey == null || b.monthKey == monthKey),
+          )
+          .toList();
+      if (matching.isEmpty) return null;
+      final cap = matching.first;
+      if (cap.amount <= 0) return null;
+      final cutoff = ref.read(settingsProvider).valueOrNull?.cutoffHour ?? 3;
+      final spentMap = await ref
+          .read(budgetRepoProvider)
+          .spendByCategoryForMonth(tx.occurredAt, cutoffHour: cutoff);
+      final spent = spentMap[tx.category] ?? 0;
+      final ratio = spent / cap.amount;
+      final pct = (ratio * 100).round();
+      if (ratio >= 1.0) return 'Budget exceeded ($pct%)';
+      if (ratio >= 0.8) return 'At $pct% of monthly budget';
+    } catch (_) {
+      // Never fail or mislead a committed transaction over a budget lookup.
+    }
+    return null;
   }
 
   Future<void> _save() async {
     if (_saving) return;
-    final amount = double.tryParse(_amountCtrl.text.trim());
+    final amount = AmountExpression.evaluate(_amountCtrl.text);
     if (amount == null ||
         !amount.isFinite ||
         amount <= 0 ||
@@ -118,6 +202,16 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
     try {
       final notifier = ref.read(transactionsProvider.notifier);
       final id = await notifier.add(tx);
+      try {
+        await ref
+            .read(devicePrefsProvider.notifier)
+            .rememberEntryDefaults(
+              account: tx.account,
+              type: tx.type,
+              category: tx.category,
+            );
+      } catch (_) {}
+      final budgetAlert = await _budgetAlertFor(tx);
       // Trigger recalc
       if (!mounted) return;
       HapticFeedback.mediumImpact();
@@ -134,10 +228,11 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
       final formatted = Money.of(context).format(amount);
       var undoing = false;
       messenger.hideCurrentSnackBar();
+      final alertSuffix = budgetAlert == null ? '' : '\n$budgetAlert';
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            '${tx.type == TxType.income ? 'Income' : 'Expense'} added\n$formatted • $categoryName',
+            '${tx.type == TxType.income ? 'Income' : 'Expense'} added\n$formatted • $categoryName$alertSuffix',
           ),
           duration: const Duration(seconds: 6),
           action: SnackBarAction(
@@ -205,10 +300,15 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
 
   @override
   Widget build(BuildContext context) {
+    _applyStoredDefaults(context);
     final categories = Categories.available(context, _type.name);
     if (_categoryId != null && !categories.any((c) => c.id == _categoryId)) {
       _categoryId = categories.first.id;
     }
+    final hasExpr = AmountExpression.hasOperator(_amountCtrl.text);
+    final exprValue = hasExpr
+        ? AmountExpression.evaluate(_amountCtrl.text)
+        : null;
 
     if (widget.accounts.isEmpty) {
       return Padding(
@@ -250,11 +350,9 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
                 onSubmitted: (_) => _amountFocus.unfocus(),
                 focusNode: _amountFocus,
                 autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
+                keyboardType: TextInputType.text,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.+\-*/×÷− ]')),
                 ],
                 textAlign: TextAlign.start,
                 style: TextStyle(
@@ -286,7 +384,26 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final op in const ['+', '−', '×', '÷'])
+                    ActionChip(
+                      label: Text(op),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _saving ? null : () => _appendOperator(op),
+                    ),
+                  if (exprValue != null)
+                    ActionChip(
+                      label: Text('= ${Money.of(context).format(exprValue)}'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _saving ? null : _resolveExpression,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
 
               // Account selector
               const _Label(text: 'Account'),

@@ -59,6 +59,12 @@ android {
     buildTypes {
         release {
             signingConfig = if (hasReleaseKeys) signingConfigs.getByName("upload") else null
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

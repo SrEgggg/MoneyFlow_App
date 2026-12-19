@@ -12,6 +12,8 @@ import '../../providers.dart';
 import '../accounts/money_movement_dialog.dart';
 import '../transactions/widgets/quick_add_form.dart';
 import 'widgets/active_goals_list.dart';
+import 'widgets/daily_pulse_card.dart';
+import 'widgets/onboarding_card.dart';
 import 'widgets/recent_transactions_card.dart';
 import 'widgets/total_savings_card.dart';
 
@@ -30,6 +32,9 @@ class HomeScreen extends ConsumerWidget {
     final issue =
         ref.watch(derivedDataIssueProvider) ??
         ref.watch(recurringIssueProvider);
+    final postedNotice = ref.watch(recurringPostedNoticeProvider);
+    final hideBalances =
+        ref.watch(devicePrefsProvider).valueOrNull?.hideBalances ?? false;
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
@@ -112,10 +117,42 @@ class HomeScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: AppSpace.md),
+              if (postedNotice != null) ...[
+                SectionCard(
+                  padding: const EdgeInsets.all(AppSpace.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        postedNotice,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      Wrap(
+                        spacing: AppSpace.xs,
+                        children: [
+                          TextButton(
+                            onPressed: () => context.go(Routes.transactions),
+                            child: const Text('View history'),
+                          ),
+                          TextButton(
+                            onPressed: () => ref
+                                .read(recurringPostedNoticeProvider.notifier)
+                                .state = null,
+                            child: const Text('Dismiss'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
               const TotalSavingsCard(),
+              const OnboardingCard(),
               const SizedBox(height: AppSpace.md),
               _QuickActions(),
               const TodayCheckIn(),
+              const DailyPulseCard(),
               const SizedBox(height: AppSpace.lg),
               const RecentTransactionsCard(),
               const SizedBox(height: AppSpace.lg),
@@ -168,9 +205,11 @@ class HomeScreen extends ConsumerWidget {
                                         width: width,
                                         child: StatTile(
                                           label: metric.$1,
-                                          value: Money.of(
-                                            context,
-                                          ).format(metric.$2),
+                                          value: hideBalances
+                                              ? '••••••'
+                                              : Money.of(
+                                                  context,
+                                                ).format(metric.$2),
                                         ),
                                       ),
                                   ],

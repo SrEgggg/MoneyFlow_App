@@ -1,9 +1,13 @@
+import '../../core/constants/app_info.dart';
+import '../../core/utils/app_logger.dart';
 import '../../core/widgets/startup_state.dart';
 import '../../core/widgets/app_ui.dart';
+import '../security/pin_lock_screen.dart';
 import '../transactions/widgets/category_management_screen.dart';
 import '../../data/services/backup_files.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../app/router.dart';
@@ -93,6 +97,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            const _SecurityPrivacySection(),
             const SizedBox(height: 12),
             const _BackupSection(),
             const SizedBox(height: 12),
@@ -511,6 +517,26 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     }
   }
 
+  Future<void> _exportCsv() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final csv = await ref
+          .read(csvExportServiceProvider)
+          .exportTransactionsCsv();
+      final saved = await ref.read(backupFilesProvider).saveCsv(csv);
+      if (saved && mounted) {
+        _message('CSV exported. Keep it somewhere private.');
+      }
+    } catch (_) {
+      if (mounted) {
+        _message('Could not export CSV. Try another location.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   @override
@@ -536,6 +562,11 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
               onPressed: _busy ? null : () => _run(true),
               icon: const Icon(Icons.restore),
               label: const Text('Restore'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _exportCsv,
+              icon: const Icon(Icons.table_chart_outlined),
+              label: const Text('Export CSV'),
             ),
           ],
         ),
@@ -782,8 +813,265 @@ class _DataSection extends ConsumerWidget {
   }
 }
 
+class _SecurityPrivacySection extends ConsumerWidget {
+  const _SecurityPrivacySection();
+
+  String _formatTime(String? hhmm, BuildContext context) {
+    if (hhmm == null) return 'Off';
+    final parts = hhmm.split(':');
+    if (parts.length != 2) return 'Off';
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return 'Off';
+    return TimeOfDay(hour: h, minute: m).format(context);
+  }
+
+  Future<void> _managePin(BuildContext context, WidgetRef ref) async {
+    final prefs = ref.read(devicePrefsProvider).valueOrNull;
+    final hasPin = prefs?.hasPin ?? false;
+    if (!hasPin) {
+      final pin = await showPinSetupDialog(context);
+      if (pin == null) return;
+      await ref.read(devicePrefsProvider.notifier).setPin(pin);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('App PIN lock enabled.')),
+        );
+      }
+      return;
+    }
+    final action = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('App PIN lock'),
+        content: const Text('Your 4-digit PIN is active on this device.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, 'disable'),
+            child: const Text('Turn off'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, 'change'),
+            child: const Text('Change PIN'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    if (action == 'disable') {
+      final ok = await showVerifyPinDialog(context, prefs!.pinHash!);
+      if (!ok) return;
+      await ref.read(devicePrefsProvider.notifier).setPin(null);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('App PIN lock turned off.')),
+        );
+      }
+      return;
+    }
+    final nextPin = await showPinSetupDialog(
+      context,
+      currentPinHash: prefs!.pinHash,
+    );
+    if (nextPin == null) return;
+    await ref.read(devicePrefsProvider.notifier).setPin(nextPin);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('App PIN updated.')),
+      );
+    }
+  }
+
+  Future<void> _pickReminder(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(devicePrefsProvider).valueOrNull?.dailyReminderTime;
+    var initial = const TimeOfDay(hour: 20, minute: 30);
+    if (current != null) {
+      final parts = current.split(':');
+      if (parts.length == 2) {
+        final h = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        if (h != null && m != null) {
+          initial = TimeOfDay(hour: h, minute: m);
+        }
+      }
+    }
+    if (current != null) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Daily check-in time'),
+          content: Text(
+            'Currently set to ${_formatTime(current, c)}. Shows an evening nudge on Home if nothing is logged yet.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, 'off'),
+              child: const Text('Turn off'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, 'change'),
+              child: const Text('Change'),
+            ),
+          ],
+        ),
+      );
+      if (!context.mounted || choice == null) return;
+      if (choice == 'off') {
+        await ref.read(devicePrefsProvider.notifier).setDailyReminderTime(null);
+        return;
+      }
+    }
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked == null) return;
+    final formatted =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    await ref.read(devicePrefsProvider.notifier).setDailyReminderTime(formatted);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(devicePrefsProvider).valueOrNull;
+    final hideBalances = prefs?.hideBalances ?? false;
+    final hasPin = prefs?.hasPin ?? false;
+    return SectionCard(
+      framed: false,
+      title: 'Privacy & Daily Habit',
+      child: Column(
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.visibility_off_outlined),
+            title: const Text('Hide balances on Home'),
+            subtitle: const Text('Mask amounts in public spaces'),
+            value: hideBalances,
+            onChanged: (value) =>
+                ref.read(devicePrefsProvider.notifier).setHideBalances(value),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('App PIN lock'),
+            subtitle: Text(hasPin ? 'Enabled on this device' : 'Off'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _managePin(context, ref),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.schedule_outlined),
+            title: const Text('Daily check-in time'),
+            subtitle: Text(_formatTime(prefs?.dailyReminderTime, context)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _pickReminder(context, ref),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AboutSection extends StatelessWidget {
   const _AboutSection();
+
+  Future<void> _copy(BuildContext context, String text, String message) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  void _showPrivacy(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Privacy policy'),
+        content: const SingleChildScrollView(child: Text(kPrivacyPolicyBody)),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                _copy(context, kPrivacyPolicyUrl, 'Privacy policy link copied.'),
+            child: const Text('Copy link'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSupport(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Support & feedback'),
+        content: const SelectableText(
+          'Report bugs or share suggestions at:\n\n$kAppSupportUrl',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                _copy(context, kAppSupportUrl, 'Support link copied.'),
+            child: const Text('Copy link'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDiagnostics(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Diagnostic log'),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            AppLogger.exportText(),
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              AppLogger.clear();
+              Navigator.pop(c);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Diagnostic log cleared.')),
+              );
+            },
+            child: const Text('Clear'),
+          ),
+          TextButton(
+            onPressed: () => _copy(
+              context,
+              AppLogger.exportText(),
+              'Diagnostic log copied.',
+            ),
+            child: const Text('Copy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SectionCard(
@@ -795,7 +1083,7 @@ class _AboutSection extends StatelessWidget {
           const BrandMark(size: 56),
           const SizedBox(height: 12),
           Text(
-            'MoneyFlow v4.0',
+            'MoneyFlow v$kAppVersion',
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurface,
               fontSize: 14,
@@ -810,6 +1098,39 @@ class _AboutSection extends StatelessWidget {
               fontSize: 13,
               height: 1.4,
             ),
+          ),
+          const SizedBox(height: 12),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Privacy policy'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showPrivacy(context),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.article_outlined),
+            title: const Text('Open-source licenses'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: 'MoneyFlow',
+              applicationVersion: kAppVersion,
+            ),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Diagnostic log'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showDiagnostics(context),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.help_outline),
+            title: const Text('Support & feedback'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showSupport(context),
           ),
         ],
       ),

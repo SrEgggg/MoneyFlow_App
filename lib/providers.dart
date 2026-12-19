@@ -12,6 +12,7 @@ import 'data/repositories/recurring_repository.dart';
 import 'data/repositories/repositories.dart';
 import 'data/seed/seed_data.dart';
 import 'data/services/backup_service.dart';
+import 'data/services/csv_export_service.dart';
 import 'data/services/recalculation_service.dart';
 import 'core/utils/app_logger.dart';
 
@@ -87,6 +88,19 @@ final backupServiceProvider = Provider<BackupService>((ref) {
     logger: ref.watch(appLoggerProvider),
   );
 });
+
+final csvExportServiceProvider = Provider<CsvExportService>((ref) {
+  return CsvExportService(ref.watch(databaseProvider).requireValue);
+});
+
+final devicePrefsRepoProvider = Provider<DevicePrefsRepo>((ref) {
+  return DevicePrefsRepo(ref.watch(databaseProvider).requireValue);
+});
+
+final devicePrefsProvider =
+    AsyncNotifierProvider<DevicePrefsNotifier, DevicePrefs>(
+      DevicePrefsNotifier.new,
+    );
 
 /// Settings value stream (rebuilds whenever settings change).
 final settingsProvider =
@@ -188,6 +202,10 @@ final firstRunProvider = FutureProvider<void>((ref) async {
     ref.read(recurringIssueProvider.notifier).state = count >= 1000
         ? 'Posted 1,000 scheduled transactions. Review recurring rules and run again to check remaining overdue dates.'
         : null;
+    ref.read(recurringPostedNoticeProvider.notifier).state =
+        count > 0 && count < 1000
+        ? 'Posted $count scheduled ${count == 1 ? 'transaction' : 'transactions'}.'
+        : null;
   } catch (error, stack) {
     ref
         .read(appLoggerProvider)
@@ -223,6 +241,7 @@ final refreshDerivedDataProvider = Provider<Future<void> Function()>(
 );
 
 final recurringIssueProvider = StateProvider<String?>((ref) => null);
+final recurringPostedNoticeProvider = StateProvider<String?>((ref) => null);
 
 final categoryRepoProvider = Provider<CategoryRepository>(
   (ref) => CategoryRepository(ref.watch(databaseProvider).requireValue),
