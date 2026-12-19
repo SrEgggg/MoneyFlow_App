@@ -59,8 +59,10 @@ class DailyPulseCard extends ConsumerWidget {
       padding: const EdgeInsets.only(top: AppSpace.md),
       child: SectionCard(
         title: 'Safe to spend',
-        subtitle: 'After active goals & 7-day bills',
+        subtitle: 'After active goals & 7-day bills · Tap for breakdown',
         titleIcon: Icons.shield_outlined,
+        trailing: Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+        onTap: () => _showBreakdown(context, insights, hideBalances),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -129,6 +131,110 @@ class DailyPulseCard extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  void _showBreakdown(
+    BuildContext context,
+    DailyInsights insights,
+    bool hideBalances,
+  ) {
+    final money = Money.of(context);
+    String fmt(double v) => hideBalances ? '••••••' : money.format(v);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Safe to spend breakdown',
+                style: Theme.of(c).textTheme.titleLarge,
+              ),
+              const SizedBox(height: AppSpace.md),
+              _BreakdownRow(
+                label: 'Account balances',
+                value: fmt(insights.totalBalance),
+              ),
+              _BreakdownRow(
+                label: 'Active goal allocations',
+                value: hideBalances
+                    ? '••••••'
+                    : '−${money.format(insights.allocatedToGoals)}',
+              ),
+              _BreakdownRow(
+                label: 'Upcoming bills (7 days)',
+                value: hideBalances
+                    ? '••••••'
+                    : '−${money.format(insights.upcomingBillsTotal)}',
+              ),
+              const Divider(height: 20),
+              _BreakdownRow(
+                label: 'Safe to spend',
+                value: fmt(insights.safeToSpend),
+                bold: true,
+                valueColor: insights.safeToSpend < 0
+                    ? Theme.of(c).colorScheme.error
+                    : Theme.of(c).colorScheme.primary,
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                'Goal savings stay inside your accounts; this shows what is left for everyday spending.',
+                style: Theme.of(c).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BreakdownRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool bold;
+  final Color? valueColor;
+
+  const _BreakdownRow({
+    required this.label,
+    required this.value,
+    this.bold = false,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: bold
+                  ? Theme.of(context).textTheme.titleMedium
+                  : Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          Text(
+            value,
+            style:
+                (bold
+                        ? Theme.of(context).textTheme.titleMedium
+                        : Theme.of(context).textTheme.bodyMedium)
+                    ?.copyWith(
+                      fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+                      color: valueColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+          ),
+        ],
       ),
     );
   }

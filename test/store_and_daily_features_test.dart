@@ -5,18 +5,24 @@ import 'package:savings_app/app/theme.dart';
 import 'package:savings_app/core/utils/activity_summary.dart';
 import 'package:savings_app/core/utils/amount_expression.dart';
 import 'package:savings_app/core/utils/daily_insights.dart';
+import 'package:savings_app/core/utils/money.dart';
 import 'package:savings_app/core/utils/pin_hash.dart';
 import 'package:savings_app/data/database/database.dart';
 import 'package:savings_app/data/models/budget.dart';
 import 'package:savings_app/data/models/enums.dart';
 import 'package:savings_app/data/models/models.dart';
+import 'package:savings_app/data/repositories/budget_repository.dart';
 import 'package:savings_app/data/repositories/repositories.dart';
 import 'package:savings_app/data/seed/seed_data.dart';
+import 'package:savings_app/data/services/backup_service.dart';
 import 'package:savings_app/data/services/csv_export_service.dart';
+import 'package:savings_app/features/budgets/budgets_screen.dart';
+import 'package:savings_app/features/home/widgets/daily_pulse_card.dart';
 import 'package:savings_app/features/home/widgets/onboarding_card.dart';
 import 'package:savings_app/features/home/widgets/total_savings_card.dart';
 import 'package:savings_app/features/security/pin_lock_screen.dart';
 import 'package:savings_app/features/settings/settings_screen.dart';
+import 'package:savings_app/features/transactions/transactions_screen.dart';
 import 'package:savings_app/providers.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -392,6 +398,226 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
+    expect(find.text('Set your name'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Set your name'),
+      -250,
+      scrollable: list,
+    );
+    expect(find.text('Set your name'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('expanded currencies format properly and pass backup validation', () async {
+    expect(const MoneyFormatter('EUR').format(1250), '€1,250');
+    expect(const MoneyFormatter('GBP').format(99.5), '£99.50');
+    expect(const MoneyFormatter('JPY').format(500), '¥500');
+    expect(const MoneyFormatter('SGD').format(12), 'S\$12');
+
+    await SettingsRepo(db).save(
+      const SettingsRecord(displayName: 'Alex', cutoffHour: 3, currency: 'EUR'),
+    );
+    final backup = BackupService(db);
+    final raw = await backup.exportJsonString();
+    await backup.restoreFromJsonString(raw);
+    expect((await SettingsRepo(db).load()).currency, 'EUR');
+  });
+
+  test('QuickTemplate and archived accounts persist in DevicePrefsRepo', () async {
+    final repo = DevicePrefsRepo(db);
+    const tpl = QuickTemplate(
+      id: 'coffee_150',
+      label: 'Coffee',
+      amount: 150,
+      type: TxType.expense,
+      category: 'food_dining',
+      account: 'Cash',
+      notes: 'Coffee',
+    );
+    await repo.saveTemplates([tpl]);
+    await repo.saveArchivedAccounts({'Old Bank'});
+
+    final loaded = await repo.load();
+    expect(loaded.templates.length, 1);
+    expect(loaded.templates.single.label, 'Coffee');
+    expect(loaded.archivedAccounts, contains('Old Bank'));
+  });
+
+  testWidgets('TransactionsScreen renders Cashbook table, account switcher, and sticky footer', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 10, 25, 14);
+    await tester.runAsync(() async {
+      await AccountRepo(db).insert(
+        const AccountRecord(
+          name: 'On Hand',
+          type: 'cash',
+          balance: 1000,
+          color: '#22C55E',
+        ),
+      );
+      await TransactionRepo(db).insert(
+        TxRecord(
+          amount: 500,
+          type: TxType.income,
+          category: 'salary',
+          account: 'On Hand',
+          occurredAt: now,
+          notes: 'PNB Withdraw',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await TransactionRepo(db).insert(
+        TxRecord(
+          amount: 120,
+          type: TxType.expense,
+          category: 'transport',
+          account: 'On Hand',
+          occurredAt: now,
+          notes: 'Motor Cab',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
+    final container = ProviderContainer(
+      overrides: [databaseProvider.overrideWith((_) async => db)],
+    );
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      await container.read(databaseProvider.future);
+      await container.read(settingsProvider.future);
+      await container.read(accountsProvider.future);
+      await container.read(transactionsProvider.future);
+      await container.read(devicePrefsProvider.future);
+    });
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const TransactionsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('All accounts'), findsOneWidget);
+    expect(find.text('Motor Cab'), findsOneWidget);
+    expect(find.text('PNB Withdraw'), findsOneWidget);
+    expect(find.text('Total'), findsOneWidget);
+    expect(find.text('₱380'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('DailyPulseCard opens Safe to spend breakdown sheet on tap', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 12, 19, 12);
+    await tester.runAsync(() async {
+      await AccountRepo(db).insert(
+        const AccountRecord(
+          name: 'Cash',
+          type: 'cash',
+          balance: 5000,
+          color: '#22C55E',
+        ),
+      );
+      await GoalRepo(db).insert(
+        GoalRecord(
+          name: 'Laptop',
+          kind: GoalKind.custom,
+          icon: 'flag',
+          targetAmount: 10000,
+          currentAmount: 2000,
+          startedAt: now,
+          status: GoalStatus.active,
+        ),
+      );
+    });
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWith((_) async => db),
+        activityClockProvider.overrideWith((_) => Stream.value(now)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      await container.read(databaseProvider.future);
+      await container.read(settingsProvider.future);
+      await container.read(accountsProvider.future);
+      await container.read(goalsProvider.future);
+      await container.read(recurringProvider.future);
+      await container.read(activityProvider.future);
+      await container.read(devicePrefsProvider.future);
+    });
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const Scaffold(body: DailyPulseCard()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('₱3,000'), findsOneWidget);
+    await tester.tap(find.text('Safe to spend'));
+    await tester.pumpAndSettle();
+    expect(find.text('Safe to spend breakdown'), findsOneWidget);
+    expect(find.text('Active goal allocations'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('BudgetsScreen excludes pinned past-month budgets', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 12, 19, 12);
+    await tester.runAsync(() async {
+      final repo = BudgetRepo(db);
+      await repo.insert(
+        BudgetRecord(
+          category: 'food_dining',
+          amount: 3000,
+          monthKey: null,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await repo.insert(
+        BudgetRecord(
+          category: 'shopping',
+          amount: 9000,
+          monthKey: '2026-01',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWith((_) async => db),
+        activityClockProvider.overrideWith((_) => Stream.value(now)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      await container.read(databaseProvider.future);
+      await container.read(settingsProvider.future);
+      await container.read(budgetsProvider.future);
+      await container.read(transactionsProvider.future);
+    });
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: AppTheme.light, home: const BudgetsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Food & Dining'), findsOneWidget);
+    expect(find.text('Shopping'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

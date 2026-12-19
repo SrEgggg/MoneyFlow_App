@@ -101,7 +101,28 @@ class _PerformanceSummaryState extends ConsumerState<PerformanceSummary> {
                   '${D.dayMonth(window.start)} – ${D.dayMonth(window.end.subtract(const Duration(days: 1)))}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-                const SizedBox(height: AppSpace.lg),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.xs,
+                  runSpacing: AppSpace.xs,
+                  children: [
+                    for (final tool in const [
+                      (Icons.local_fire_department_outlined, 'Streaks', Routes.performanceStreaks),
+                      (Icons.emoji_events_outlined, 'Achievements', Routes.performanceAchievements),
+                      (Icons.book_outlined, 'Money journal', Routes.performanceJournal),
+                      (Icons.assessment_outlined, 'Reviews', Routes.performanceReviews),
+                      (Icons.pie_chart_outline, 'Budgets', Routes.budgets),
+                      (Icons.insights_outlined, 'Advanced', Routes.performanceAdvanced),
+                    ])
+                      ActionChip(
+                        avatar: Icon(tool.$1, size: 16),
+                        label: Text(tool.$2),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => context.push(tool.$3),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.md),
                 if (activity.activeDays.isEmpty)
                   InlineNotice(
                     icon: Icons.insights_outlined,

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/financial_day.dart';
 import '../../core/utils/money.dart';
+import '../../core/widgets/app_ui.dart';
 import '../../data/models/budget.dart';
-import '../../data/repositories/budget_repository.dart';
+import '../../data/models/enums.dart';
 import '../../providers.dart';
 import 'widgets/budget_card.dart';
 import 'widgets/budget_form.dart';
@@ -22,8 +24,22 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   @override
   Widget build(BuildContext context) {
     final budgetsAsync = ref.watch(budgetsProvider);
-    final repo = ref.watch(budgetRepoProvider);
-    final now = DateTime.now();
+    final cutoffHour = ref.watch(settingsProvider).valueOrNull?.cutoffHour ?? 3;
+    final txs = ref.watch(transactionsProvider).valueOrNull ?? const [];
+    final now = ref.watch(activityClockProvider).valueOrNull ?? DateTime.now();
+    final monthKey =
+        '${now.year.toString().padLeft(4, '0')}'
+        '-${now.month.toString().padLeft(2, '0')}';
+    final monthStart = FinancialDay.startOfMonth(now, cutoffHour: cutoffHour);
+    final monthEnd = FinancialDay.endOfMonth(now, cutoffHour: cutoffHour);
+    final spentByCat = <String, double>{};
+    for (final t in txs) {
+      if (t.type != TxType.expense) continue;
+      if (t.occurredAt.isBefore(monthStart) || t.occurredAt.isAfter(monthEnd)) {
+        continue;
+      }
+      spentByCat[t.category] = (spentByCat[t.category] ?? 0) + t.amount;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -38,20 +54,20 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       ),
       body: budgetsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Text(
-            'Error: $e',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
+        error: (_, __) => ErrorView(
+          message: 'Could not load budgets. Your saved data is unchanged.',
+          onRetry: () => ref.invalidate(budgetsProvider),
         ),
-        data: (budgets) => _BudgetBody(
-          budgets: budgets,
-          repo: repo,
-          anchor: now,
-          onEdit: (b) => _editBudget(context, ref, b),
-        ),
+        data: (allBudgets) {
+          final budgets = allBudgets
+              .where((b) => b.monthKey == null || b.monthKey == monthKey)
+              .toList();
+          return _BudgetBody(
+            budgets: budgets,
+            spent: spentByCat,
+            onEdit: (b) => _editBudget(context, ref, b),
+          );
+        },
       ),
     );
   }
@@ -87,14 +103,12 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
 class _BudgetBody extends StatelessWidget {
   final List<BudgetRecord> budgets;
-  final BudgetRepo repo;
-  final DateTime anchor;
+  final Map<String, double> spent;
   final void Function(BudgetRecord) onEdit;
 
   const _BudgetBody({
     required this.budgets,
-    required this.repo,
-    required this.anchor,
+    required this.spent,
     required this.onEdit,
   });
 
@@ -102,58 +116,52 @@ class _BudgetBody extends StatelessWidget {
   Widget build(BuildContext context) {
     if (budgets.isEmpty) return const _EmptyState();
 
-    return FutureBuilder<Map<String, double>>(
-      future: repo.spendByCategoryForMonth(anchor),
-      builder: (context, snap) {
-        final spent = snap.data ?? const <String, double>{};
-        // Sort: exceeded first (by overrun), then by spent descending.
-        final ordered = [...budgets]
-          ..sort((a, b) {
-            final aSpent = spent[a.category] ?? 0;
-            final bSpent = spent[b.category] ?? 0;
-            final aOver = aSpent - a.amount;
-            final bOver = bSpent - b.amount;
-            if (aOver > 0 && bOver <= 0) return -1;
-            if (bOver > 0 && aOver <= 0) return 1;
-            if (aOver > 0 && bOver > 0) return bOver.compareTo(aOver);
-            return bSpent.compareTo(aSpent);
-          });
-        final totalCap = budgets.fold<double>(0, (s, b) => s + b.amount);
-        final totalSpent = budgets.fold<double>(
-          0,
-          (s, b) => s + (spent[b.category] ?? 0),
-        );
+    // Sort: exceeded first (by overrun), then by spent descending.
+    final ordered = [...budgets]
+      ..sort((a, b) {
+        final aSpent = spent[a.category] ?? 0;
+        final bSpent = spent[b.category] ?? 0;
+        final aOver = aSpent - a.amount;
+        final bOver = bSpent - b.amount;
+        if (aOver > 0 && bOver <= 0) return -1;
+        if (bOver > 0 && aOver <= 0) return 1;
+        if (aOver > 0 && bOver > 0) return bOver.compareTo(aOver);
+        return bSpent.compareTo(aSpent);
+      });
+    final totalCap = budgets.fold<double>(0, (s, b) => s + b.amount);
+    final totalSpent = budgets.fold<double>(
+      0,
+      (s, b) => s + (spent[b.category] ?? 0),
+    );
 
-        return CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          sliver: SliverToBoxAdapter(
+            child: _BudgetSummary(cap: totalCap, spent: totalSpent),
           ),
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              sliver: SliverToBoxAdapter(
-                child: _BudgetSummary(cap: totalCap, spent: totalSpent),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              sliver: SliverList.separated(
-                itemCount: ordered.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) {
-                  final b = ordered[i];
-                  final s = spent[b.category] ?? 0;
-                  return BudgetCard(
-                    budget: b,
-                    spent: s,
-                    onTap: () => onEdit(b),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          sliver: SliverList.separated(
+            itemCount: ordered.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (_, i) {
+              final b = ordered[i];
+              final s = spent[b.category] ?? 0;
+              return BudgetCard(
+                budget: b,
+                spent: s,
+                onTap: () => onEdit(b),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

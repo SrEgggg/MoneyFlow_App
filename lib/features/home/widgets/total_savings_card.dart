@@ -34,10 +34,33 @@ class TotalSavingsCard extends ConsumerWidget {
             final actionButton = TextButton(
               style: TextButton.styleFrom(
                 foregroundColor: foreground,
-                minimumSize: const Size(48, 48),
+                backgroundColor: foreground.withValues(
+                  alpha: dark ? 0.14 : 0.08,
+                ),
+                minimumSize: const Size(48, 40),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
               ),
               onPressed: () => context.push(Routes.accounts),
-              child: Text(accounts.isEmpty ? 'Add account' : 'Accounts'),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      accounts.isEmpty ? 'Add account' : 'Accounts',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  const Icon(Icons.chevron_right, size: 18),
+                ],
+              ),
             );
             final eyeButton = IconButton(
               tooltip: hideBalances ? 'Show balances' : 'Hide balances',

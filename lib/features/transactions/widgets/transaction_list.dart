@@ -1,3 +1,4 @@
+import 'cashbook_row.dart';
 import 'ledger_summary.dart';
 import '../../../core/utils/ledger_period.dart';
 import 'package:flutter/material.dart';
@@ -13,12 +14,22 @@ class TransactionList extends StatefulWidget {
   final List<TxRecord> txs;
   final void Function(TxRecord) onTap;
   final DateTime? now;
+  final String? accountFilter;
+  final ValueChanged<String?>? onAccountFilterChanged;
+  final bool cashbookTable;
+  final bool showSummaryCard;
+  final ValueChanged<({int income, int expenses, int count})>? onTotalsChanged;
 
   const TransactionList({
     super.key,
     required this.txs,
     required this.onTap,
     this.now,
+    this.accountFilter,
+    this.onAccountFilterChanged,
+    this.cashbookTable = false,
+    this.showSummaryCard = true,
+    this.onTotalsChanged,
   });
 
   @override
@@ -34,6 +45,37 @@ class _TransactionListState extends State<TransactionList> {
   String _search = '';
   DateTime? _startDate;
   DateTime? _endDate;
+  ({int income, int expenses, int count})? _lastReportedTotals;
+
+  @override
+  void initState() {
+    super.initState();
+    _accountFilter = widget.accountFilter;
+  }
+
+  @override
+  void didUpdateWidget(covariant TransactionList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.accountFilter != oldWidget.accountFilter) {
+      _accountFilter = widget.accountFilter;
+    }
+  }
+
+  void _setAccountFilter(String? value) {
+    setState(() => _accountFilter = value);
+    widget.onAccountFilterChanged?.call(value);
+  }
+
+  void _reportTotals(int income, int expenses, int count) {
+    final cb = widget.onTotalsChanged;
+    if (cb == null) return;
+    final next = (income: income, expenses: expenses, count: count);
+    if (_lastReportedTotals == next) return;
+    _lastReportedTotals = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) cb(next);
+    });
+  }
 
   @override
   void dispose() {
@@ -98,6 +140,7 @@ class _TransactionListState extends State<TransactionList> {
   @override
   Widget build(BuildContext context) {
     if (widget.txs.isEmpty) {
+      _reportTotals(0, 0, 0);
       return SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -192,11 +235,17 @@ class _TransactionListState extends State<TransactionList> {
       return true;
     }).toList()..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
 
+    final useCashbook =
+        widget.cashbookTable &&
+        MediaQuery.sizeOf(context).width >= 340 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 20;
+
     // Group by local calendar date
     final groups = <String, List<TxRecord>>{};
     final groupOrder = <String>[];
     for (final t in filtered) {
-      final key = D.fullDate(t.occurredAt.toLocal());
+      final local = t.occurredAt.toLocal();
+      final key = useCashbook ? D.ledgerDate(local) : D.fullDate(local);
       if (!groups.containsKey(key)) {
         groups[key] = [];
         groupOrder.add(key);
@@ -353,11 +402,11 @@ class _TransactionListState extends State<TransactionList> {
                   active: _accountFilter != null,
                   onTap: () async {
                     final v = await _pickAccount(allAccounts);
-                    if (mounted) setState(() => _accountFilter = v);
+                    if (mounted) _setAccountFilter(v);
                   },
                   onClear: _accountFilter == null
                       ? null
-                      : () => setState(() => _accountFilter = null),
+                      : () => _setAccountFilter(null),
                 ),
               ],
             ),
@@ -371,18 +420,20 @@ class _TransactionListState extends State<TransactionList> {
     final expenses = filtered
         .where((t) => t.type == TxType.expense)
         .fold<int>(0, (sum, t) => sum + (t.amount * 100).round());
+    _reportTotals(income, expenses, filtered.length);
     final colors = Theme.of(context).colorScheme;
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverToBoxAdapter(child: Column(children: controls)),
-        SliverToBoxAdapter(
-          child: LedgerSummary(
-            income: income,
-            expenses: expenses,
-            count: filtered.length,
+        if (widget.showSummaryCard)
+          SliverToBoxAdapter(
+            child: LedgerSummary(
+              income: income,
+              expenses: expenses,
+              count: filtered.length,
+            ),
           ),
-        ),
         if (filtered.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
@@ -393,27 +444,39 @@ class _TransactionListState extends State<TransactionList> {
               ),
             ),
           )
-        else
+        else ...[
+          if (useCashbook) const SliverToBoxAdapter(child: CashbookHeaderBar()),
           SliverList.builder(
             itemCount: rows.length,
             itemBuilder: (context, i) {
               final row = rows[i];
               if (row is String) {
                 return Container(
-                  color: colors.surface,
-                  padding: const EdgeInsets.symmetric(
+                  color: useCashbook
+                      ? colors.surfaceContainerHighest.withValues(alpha: 0.65)
+                      : colors.surface,
+                  padding: EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 12,
+                    vertical: useCashbook ? 6 : 12,
                   ),
                   child: Text(
                     row,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 );
               }
               final tx = row as TxRecord;
+              if (useCashbook) {
+                return Column(
+                  children: [
+                    CashbookRow(tx: tx, onTap: () => widget.onTap(tx)),
+                    const Divider(height: 1),
+                  ],
+                );
+              }
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
@@ -429,6 +492,7 @@ class _TransactionListState extends State<TransactionList> {
               );
             },
           ),
+        ],
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );

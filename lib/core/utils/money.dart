@@ -82,10 +82,36 @@ class CurrencyScope extends InheritedWidget {
       currency != oldWidget.currency;
 }
 
+class CurrencyOption {
+  final String code;
+  final String symbol;
+  final String label;
+  const CurrencyOption(this.code, this.symbol, this.label);
+}
+
+const List<CurrencyOption> kSupportedCurrencies = [
+  CurrencyOption('PHP', '₱', 'Philippine Peso'),
+  CurrencyOption('USD', '\$', 'US Dollar'),
+  CurrencyOption('EUR', '€', 'Euro'),
+  CurrencyOption('GBP', '£', 'British Pound'),
+  CurrencyOption('JPY', '¥', 'Japanese Yen'),
+  CurrencyOption('SGD', 'S\$', 'Singapore Dollar'),
+  CurrencyOption('AUD', 'A\$', 'Australian Dollar'),
+  CurrencyOption('CAD', 'C\$', 'Canadian Dollar'),
+  CurrencyOption('INR', '₹', 'Indian Rupee'),
+  CurrencyOption('KRW', '₩', 'South Korean Won'),
+];
+
 class MoneyFormatter {
   final String currency;
   const MoneyFormatter(this.currency);
-  String get symbol => currency == 'USD' ? '\$' : '₱';
+  String get symbol {
+    for (final c in kSupportedCurrencies) {
+      if (c.code == currency) return c.symbol;
+    }
+    return Money.symbol;
+  }
+
   String _replace(String text) => text.replaceAll(Money.symbol, symbol);
   String format(num value, {bool withSymbol = true}) =>
       _replace(Money.format(value, withSymbol: withSymbol));

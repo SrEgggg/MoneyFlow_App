@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -5,6 +7,47 @@ import '../../core/utils/pin_hash.dart';
 import '../../providers.dart';
 import '../database/database.dart';
 import '../models/enums.dart';
+
+/// Saved one-tap Quick Add preset stored locally in `device_preferences`.
+class QuickTemplate {
+  final String id;
+  final String label;
+  final double amount;
+  final TxType type;
+  final String category;
+  final String account;
+  final String? notes;
+
+  const QuickTemplate({
+    required this.id,
+    required this.label,
+    required this.amount,
+    required this.type,
+    required this.category,
+    required this.account,
+    this.notes,
+  });
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'amount': amount,
+    'type': type.id,
+    'category': category,
+    'account': account,
+    'notes': notes,
+  };
+
+  factory QuickTemplate.fromJson(Map<String, dynamic> map) => QuickTemplate(
+    id: map['id'] as String,
+    label: map['label'] as String,
+    amount: (map['amount'] as num).toDouble(),
+    type: TxType.fromId(map['type'] as String),
+    category: map['category'] as String,
+    account: map['account'] as String,
+    notes: map['notes'] as String?,
+  );
+}
 
 /// Device-local preferences kept outside `settings` and outside plain JSON
 /// backups so optional PIN hashes and UX state never leak into exports.
@@ -16,6 +59,8 @@ class DevicePrefs {
   final String? lastExpenseCategory;
   final String? lastIncomeCategory;
   final String? dailyReminderTime;
+  final List<QuickTemplate> templates;
+  final Set<String> archivedAccounts;
 
   const DevicePrefs({
     this.hideBalances = false,
@@ -25,6 +70,8 @@ class DevicePrefs {
     this.lastExpenseCategory,
     this.lastIncomeCategory,
     this.dailyReminderTime,
+    this.templates = const [],
+    this.archivedAccounts = const {},
   });
 
   bool get hasPin => pinHash != null && pinHash!.isNotEmpty;
@@ -37,6 +84,8 @@ class DevicePrefs {
     Object? lastExpenseCategory = _unchanged,
     Object? lastIncomeCategory = _unchanged,
     Object? dailyReminderTime = _unchanged,
+    List<QuickTemplate>? templates,
+    Set<String>? archivedAccounts,
   }) => DevicePrefs(
     hideBalances: hideBalances ?? this.hideBalances,
     pinHash: identical(pinHash, _unchanged) ? this.pinHash : pinHash as String?,
@@ -53,6 +102,8 @@ class DevicePrefs {
     dailyReminderTime: identical(dailyReminderTime, _unchanged)
         ? this.dailyReminderTime
         : dailyReminderTime as String?,
+    templates: templates ?? this.templates,
+    archivedAccounts: archivedAccounts ?? this.archivedAccounts,
   );
 }
 
@@ -66,6 +117,8 @@ class DevicePrefsRepo {
   static const _kLastExpenseCategory = 'last_expense_category';
   static const _kLastIncomeCategory = 'last_income_category';
   static const _kDailyReminderTime = 'daily_reminder_time';
+  static const _kQuickTemplates = 'quick_templates';
+  static const _kArchivedAccounts = 'archived_accounts';
 
   final AppDatabase db;
   DevicePrefsRepo(this.db);
@@ -90,7 +143,34 @@ class DevicePrefsRepo {
       lastExpenseCategory: map[_kLastExpenseCategory],
       lastIncomeCategory: map[_kLastIncomeCategory],
       dailyReminderTime: map[_kDailyReminderTime],
+      templates: _decodeTemplates(map[_kQuickTemplates]),
+      archivedAccounts: _decodeStrings(map[_kArchivedAccounts]),
     );
+  }
+
+  static List<QuickTemplate> _decodeTemplates(String? raw) {
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw);
+      if (list is! List) return const [];
+      return [
+        for (final item in list)
+          if (item is Map<String, dynamic>) QuickTemplate.fromJson(item),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Set<String> _decodeStrings(String? raw) {
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final list = jsonDecode(raw);
+      if (list is! List) return const {};
+      return {for (final item in list) if (item is String) item};
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<void> _set(String key, String? value) async {
@@ -133,6 +213,18 @@ class DevicePrefsRepo {
 
   Future<void> setDailyReminderTime(String? hhmm) =>
       _set(_kDailyReminderTime, hhmm);
+
+  Future<void> saveTemplates(List<QuickTemplate> templates) => _set(
+    _kQuickTemplates,
+    templates.isEmpty
+        ? null
+        : jsonEncode([for (final t in templates) t.toJson()]),
+  );
+
+  Future<void> saveArchivedAccounts(Set<String> archived) => _set(
+    _kArchivedAccounts,
+    archived.isEmpty ? null : jsonEncode(archived.toList()..sort()),
+  );
 }
 
 class DevicePrefsNotifier extends AsyncNotifier<DevicePrefs> {
@@ -190,4 +282,45 @@ class DevicePrefsNotifier extends AsyncNotifier<DevicePrefs> {
     (repo) => repo.setDailyReminderTime(hhmm),
     (c) => c.copyWith(dailyReminderTime: hhmm),
   );
+
+  Future<void> saveTemplate(QuickTemplate template) async {
+    final current = state.valueOrNull ?? const DevicePrefs();
+    final updated = [
+      template,
+      ...current.templates.where(
+        (t) =>
+            t.id != template.id &&
+            !(t.label.toLowerCase() == template.label.toLowerCase() &&
+                t.amount == template.amount &&
+                t.type == template.type),
+      ),
+    ].take(6).toList();
+    await _update(
+      (repo) => repo.saveTemplates(updated),
+      (c) => c.copyWith(templates: updated),
+    );
+  }
+
+  Future<void> removeTemplate(String id) async {
+    final current = state.valueOrNull ?? const DevicePrefs();
+    final updated = current.templates.where((t) => t.id != id).toList();
+    await _update(
+      (repo) => repo.saveTemplates(updated),
+      (c) => c.copyWith(templates: updated),
+    );
+  }
+
+  Future<void> setAccountArchived(String accountName, bool archived) async {
+    final current = state.valueOrNull ?? const DevicePrefs();
+    final updated = Set<String>.from(current.archivedAccounts);
+    if (archived) {
+      updated.add(accountName);
+    } else {
+      updated.remove(accountName);
+    }
+    await _update(
+      (repo) => repo.saveArchivedAccounts(updated),
+      (c) => c.copyWith(archivedAccounts: updated),
+    );
+  }
 }

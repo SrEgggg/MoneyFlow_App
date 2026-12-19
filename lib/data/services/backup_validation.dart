@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
+import '../../core/utils/money.dart';
 import '../../core/utils/money_amount.dart';
 import '../../core/utils/goal_photo_data.dart';
 import '../models/enums.dart';
@@ -150,7 +151,7 @@ Future<void> validateBackup(
           if ((raw['display_name'] as String).trim().isEmpty) {
             invalid(table, 'display_name');
           }
-          choice('currency', ['PHP', 'USD']);
+          choice('currency', kSupportedCurrencies.map((c) => c.code));
           if (raw['theme_mode'] != null) {
             choice('theme_mode', ['system', 'dark', 'light']);
           }

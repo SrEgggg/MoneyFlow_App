@@ -1,5 +1,6 @@
 import '../../core/constants/app_info.dart';
 import '../../core/utils/app_logger.dart';
+import '../../core/utils/money.dart';
 import '../../core/widgets/startup_state.dart';
 import '../../core/widgets/app_ui.dart';
 import '../security/pin_lock_screen.dart';
@@ -149,7 +150,10 @@ class _ProfileSection extends ConsumerWidget {
                 ),
               ),
               title: Text(
-                settings.displayName,
+                settings.displayName.trim().isEmpty ||
+                        settings.displayName.trim() == 'there'
+                    ? 'Set your name'
+                    : settings.displayName,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 16,
@@ -250,55 +254,14 @@ class _PreferencesSection extends ConsumerWidget {
   const _PreferencesSection({required this.settings});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final currencyValue =
+        kSupportedCurrencies.any((c) => c.code == settings.currency)
+        ? settings.currency
+        : 'PHP';
     return SectionCard(
       title: 'Preferences',
       child: Column(
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              Icons.access_time,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            title: Text(
-              'Financial day cutoff',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 14,
-              ),
-            ),
-            subtitle: Text(
-              '${settings.cutoffHour.toString().padLeft(2, '0')}:00 — transactions before this belong to the previous day',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
-              ),
-            ),
-            trailing: DropdownButton<int>(
-              value: settings.cutoffHour,
-              dropdownColor: Theme.of(
-                context,
-              ).colorScheme.surfaceContainerHighest,
-              underline: const SizedBox.shrink(),
-              items: [
-                for (int h = 0; h < 6; h++)
-                  DropdownMenuItem(
-                    value: h,
-                    child: Text('${h.toString().padLeft(2, '0')}:00'),
-                  ),
-              ],
-              onChanged: (v) async {
-                if (v == null) return;
-                await ref
-                    .read(settingsProvider.notifier)
-                    .save(settings.copyWith(cutoffHour: v));
-              },
-            ),
-          ),
-          Divider(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            height: 24,
-          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
@@ -313,21 +276,24 @@ class _PreferencesSection extends ConsumerWidget {
               ),
             ),
             subtitle: Text(
-              '${settings.currency} · Display only; amounts are not converted',
+              '$currencyValue · Display only; amounts are not converted',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 13,
               ),
             ),
             trailing: DropdownButton<String>(
-              value: settings.currency,
+              value: currencyValue,
               dropdownColor: Theme.of(
                 context,
               ).colorScheme.surfaceContainerHighest,
               underline: const SizedBox.shrink(),
-              items: const [
-                DropdownMenuItem(value: 'PHP', child: Text('PHP ₱')),
-                DropdownMenuItem(value: 'USD', child: Text('USD \$')),
+              items: [
+                for (final c in kSupportedCurrencies)
+                  DropdownMenuItem(
+                    value: c.code,
+                    child: Text('${c.code} ${c.symbol}'),
+                  ),
               ],
               onChanged: (v) async {
                 if (v == null) return;
@@ -336,6 +302,76 @@ class _PreferencesSection extends ConsumerWidget {
                     .save(settings.copyWith(currency: v));
               },
             ),
+          ),
+          Divider(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            height: 16,
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: Icon(
+              Icons.tune,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            title: Text(
+              'Advanced',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 14,
+              ),
+            ),
+            subtitle: Text(
+              'Financial day cutoff · ${settings.cutoffHour.toString().padLeft(2, '0')}:00',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  Icons.access_time,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                title: Text(
+                  'Financial day cutoff',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 14,
+                  ),
+                ),
+                subtitle: Text(
+                  '${settings.cutoffHour.toString().padLeft(2, '0')}:00 — transactions before this belong to the previous day in budgets and reviews',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+                trailing: DropdownButton<int>(
+                  value: settings.cutoffHour,
+                  dropdownColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (int h = 0; h < 6; h++)
+                      DropdownMenuItem(
+                        value: h,
+                        child: Text('${h.toString().padLeft(2, '0')}:00'),
+                      ),
+                  ],
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    await ref
+                        .read(settingsProvider.notifier)
+                        .save(settings.copyWith(cutoffHour: v));
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),

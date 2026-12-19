@@ -48,7 +48,13 @@ class OnboardingCard extends ConsumerWidget {
               spacing: AppSpace.xs,
               runSpacing: AppSpace.xs,
               children: [
-                for (final option in const [('PHP', 'PHP (₱)'), ('USD', 'USD (\$)')])
+                for (final option in const [
+                  ('PHP', 'PHP (₱)'),
+                  ('USD', 'USD (\$)'),
+                  ('EUR', 'EUR (€)'),
+                  ('GBP', 'GBP (£)'),
+                  ('SGD', 'SGD (S\$)'),
+                ])
                   ChoiceChip(
                     label: Text(option.$2),
                     selected: currency == option.$1,

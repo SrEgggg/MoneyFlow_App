@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../app/router.dart';
 import '../../app/theme.dart';
+import '../../core/constants/categories.dart';
+import '../../core/utils/daily_insights.dart';
+import '../../core/utils/financial_day.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_ui.dart';
 import '../../core/widgets/section_card.dart';
@@ -33,8 +36,60 @@ class HomeScreen extends ConsumerWidget {
         ref.watch(derivedDataIssueProvider) ??
         ref.watch(recurringIssueProvider);
     final postedNotice = ref.watch(recurringPostedNoticeProvider);
-    final hideBalances =
-        ref.watch(devicePrefsProvider).valueOrNull?.hideBalances ?? false;
+    final prefs = ref.watch(devicePrefsProvider).valueOrNull;
+    final hideBalances = prefs?.hideBalances ?? false;
+    final accounts = ref.watch(accountsProvider).valueOrNull ?? [];
+    final goals = ref.watch(goalsProvider).valueOrNull ?? [];
+    final recurring = ref.watch(recurringProvider).valueOrNull ?? [];
+    final budgets = ref.watch(budgetsProvider).valueOrNull ?? [];
+    final txs = ref.watch(transactionsProvider).valueOrNull ?? [];
+    final activity = ref.watch(activityProvider).valueOrNull;
+    final cutoff = ref.watch(settingsProvider).valueOrNull?.cutoffHour ?? 3;
+
+    final monthKey =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
+    final activeBudgets = budgets
+        .where((b) => b.monthKey == null || b.monthKey == monthKey)
+        .toList();
+    final monthStart = FinancialDay.startOfMonth(now, cutoffHour: cutoff);
+    final monthEnd = FinancialDay.endOfMonth(now, cutoffHour: cutoff);
+    final spentByCat = <String, double>{};
+    for (final t in txs) {
+      if (t.type != TxType.expense) continue;
+      if (t.occurredAt.isBefore(monthStart) || t.occurredAt.isAfter(monthEnd)) {
+        continue;
+      }
+      spentByCat[t.category] = (spentByCat[t.category] ?? 0) + t.amount;
+    }
+    final budgetAlerts = <({String label, String detail, bool exceeded})>[];
+    for (final b in activeBudgets) {
+      if (b.amount <= 0) continue;
+      final spent = spentByCat[b.category] ?? 0;
+      final ratio = spent / b.amount;
+      if (ratio >= 0.8) {
+        final pct = (ratio * 100).round();
+        budgetAlerts.add((
+          label: Categories.resolve(context, b.category).name,
+          detail: ratio >= 1.0
+              ? 'Budget exceeded ($pct%)'
+              : 'At $pct% of monthly budget',
+          exceeded: ratio >= 1.0,
+        ));
+      }
+    }
+    final insights = activity == null
+        ? null
+        : DailyInsights.compute(
+            accounts: accounts,
+            goals: goals,
+            recurring: recurring,
+            activity: activity,
+            now: now,
+          );
+    final upcomingCount = insights?.upcomingBillsCount ?? 0;
+    final upcomingTotal = insights?.upcomingBillsTotal ?? 0;
+    final hasAnyAlert =
+        issue != null || budgetAlerts.isNotEmpty || upcomingCount > 0;
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
@@ -74,16 +129,19 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   IconButton(
                     tooltip: 'Notifications',
-                    icon: Icon(
-                      issue == null
-                          ? Icons.notifications_none
-                          : Icons.notification_important_outlined,
+                    icon: Badge(
+                      isLabelVisible: hasAnyAlert,
+                      child: Icon(
+                        hasAnyAlert
+                            ? Icons.notification_important_outlined
+                            : Icons.notifications_none,
+                      ),
                     ),
                     onPressed: () => showModalBottomSheet<void>(
                       context: context,
                       showDragHandle: true,
                       builder: (c) => SafeArea(
-                        child: Padding(
+                        child: SingleChildScrollView(
                           padding: const EdgeInsets.all(AppSpace.lg),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -94,19 +152,64 @@ class HomeScreen extends ConsumerWidget {
                                 style: Theme.of(c).textTheme.titleLarge,
                               ),
                               const SizedBox(height: AppSpace.md),
-                              Text(
-                                issue ??
-                                    'You’re all caught up. No alerts need your attention.',
-                              ),
-                              if (ref.watch(recurringIssueProvider) != null)
-                                TextButton(
-                                  onPressed: () {
+                              if (!hasAnyAlert)
+                                const Text(
+                                  'You’re all caught up. No alerts need your attention.',
+                                ),
+                              if (issue != null) ...[
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    Icons.warning_amber_rounded,
+                                    color: Theme.of(c).colorScheme.error,
+                                  ),
+                                  title: Text(issue),
+                                  onTap: ref.watch(recurringIssueProvider) ==
+                                          null
+                                      ? null
+                                      : () {
+                                          Navigator.pop(c);
+                                          context.go(Routes.recurring);
+                                        },
+                                ),
+                              ],
+                              for (final alert in budgetAlerts)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    Icons.pie_chart_outline,
+                                    color: alert.exceeded
+                                        ? Theme.of(c).colorScheme.error
+                                        : Theme.of(c).colorScheme.primary,
+                                  ),
+                                  title: Text(alert.label),
+                                  subtitle: Text(alert.detail),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
+                                    Navigator.pop(c);
+                                    context.go(Routes.budgets);
+                                  },
+                                ),
+                              if (upcomingCount > 0)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    Icons.event_repeat,
+                                    color: Theme.of(c).colorScheme.primary,
+                                  ),
+                                  title: Text(
+                                    '$upcomingCount upcoming ${upcomingCount == 1 ? 'bill' : 'bills'} in the next 7 days',
+                                  ),
+                                  subtitle: Text(
+                                    hideBalances
+                                        ? '••••••'
+                                        : Money.of(c).format(upcomingTotal),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
                                     Navigator.pop(c);
                                     context.go(Routes.recurring);
                                   },
-                                  child: const Text(
-                                    'Review scheduled transactions',
-                                  ),
                                 ),
                             ],
                           ),
@@ -153,6 +256,13 @@ class HomeScreen extends ConsumerWidget {
               _QuickActions(),
               const TodayCheckIn(),
               const DailyPulseCard(),
+              if (accounts.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.md),
+                _PlanningShortcuts(
+                  budgetCount: activeBudgets.length,
+                  recurringCount: recurring.where((r) => r.isActive).length,
+                ),
+              ],
               const SizedBox(height: AppSpace.lg),
               const RecentTransactionsCard(),
               const SizedBox(height: AppSpace.lg),
@@ -230,11 +340,117 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
+class _PlanningShortcuts extends StatelessWidget {
+  final int budgetCount;
+  final int recurringCount;
+  const _PlanningShortcuts({
+    required this.budgetCount,
+    required this.recurringCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final cards = [
+      _ShortcutCard(
+        icon: Icons.pie_chart_outline,
+        title: 'Budgets',
+        subtitle: budgetCount == 0 ? 'Set limits' : '$budgetCount active',
+        onTap: () => context.go(Routes.budgets),
+      ),
+      _ShortcutCard(
+        icon: Icons.event_repeat,
+        title: 'Recurring',
+        subtitle: recurringCount == 0
+            ? 'Bills & salary'
+            : '$recurringCount active',
+        onTap: () => context.go(Routes.recurring),
+      ),
+    ];
+    if (largeText) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          cards[0],
+          const SizedBox(height: AppSpace.sm),
+          cards[1],
+        ],
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: cards[0]),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(child: cards[1]),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShortcutCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _ShortcutCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SectionCard(
+      padding: const EdgeInsets.all(AppSpace.sm),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: colors.primary),
+          const SizedBox(width: AppSpace.xs),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.labelLarge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right, size: 18, color: colors.onSurfaceVariant),
+        ],
+      ),
+    );
+  }
+}
+
 class _QuickActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accounts = ref.watch(accountsProvider).valueOrNull ?? [];
-    if (accounts.isEmpty) return const SizedBox.shrink();
+    final allAccounts = ref.watch(accountsProvider).valueOrNull ?? [];
+    if (allAccounts.isEmpty) return const SizedBox.shrink();
+    final archived =
+        ref.watch(devicePrefsProvider).valueOrNull?.archivedAccounts ??
+        const <String>{};
+    final active = allAccounts
+        .where((a) => !archived.contains(a.name))
+        .toList();
+    final accounts = active.isNotEmpty ? active : allAccounts;
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 22;
     final buttons = <Widget>[
       for (final action in [

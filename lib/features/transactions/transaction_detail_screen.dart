@@ -11,6 +11,7 @@ import '../../core/utils/date_utils.dart';
 import '../../core/utils/money.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/models.dart';
+import '../../data/repositories/device_prefs_repo.dart';
 import '../../providers.dart';
 
 /// Read-only detail view for a single transaction, with edit + delete actions.
@@ -34,6 +35,14 @@ class TransactionDetailScreen extends ConsumerWidget {
               return Row(
                 children: [
                   if (tx.type != TxType.transfer) ...[
+                    AsyncAction(
+                      action: () => _savePreset(context, ref, tx),
+                      builder: (busy, run) => IconButton(
+                        tooltip: 'Save as quick preset',
+                        icon: const Icon(Icons.bookmark_add_outlined),
+                        onPressed: busy ? null : run,
+                      ),
+                    ),
                     AsyncAction(
                       action: () => _repeatTx(context, ref, tx),
                       builder: (busy, run) => IconButton(
@@ -81,6 +90,33 @@ class TransactionDetailScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _savePreset(
+    BuildContext context,
+    WidgetRef ref,
+    TxRecord tx,
+  ) async {
+    final note = tx.notes?.trim() ?? '';
+    final label = note.isNotEmpty
+        ? note
+        : Categories.resolve(context, tx.category).name;
+    final template = QuickTemplate(
+      id: '${tx.type.id}_${tx.category}_${tx.amount.toStringAsFixed(2)}_${label.toLowerCase()}',
+      label: label,
+      amount: tx.amount,
+      type: tx.type,
+      category: tx.category,
+      account: tx.account,
+      notes: note.isEmpty ? null : note,
+    );
+    await ref.read(devicePrefsProvider.notifier).saveTemplate(template);
+    HapticFeedback.selectionClick();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved "$label" as a Quick Add preset.')),
+      );
+    }
   }
 
   Future<void> _repeatTx(
@@ -223,10 +259,54 @@ class TransactionDetailScreen extends ConsumerWidget {
       return;
     }
     if (context.mounted) {
+      final messenger = ScaffoldMessenger.of(context);
+      final notifier = ref.read(transactionsProvider.notifier);
+      var undoing = false;
       context.pop();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Transaction deleted')));
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text('Transaction deleted'),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              if (undoing) return;
+              undoing = true;
+              try {
+                final now = DateTime.now();
+                await notifier.add(
+                  TxRecord(
+                    amount: tx.amount,
+                    type: tx.type,
+                    category: tx.category,
+                    account: tx.account,
+                    destinationAccount: tx.destinationAccount,
+                    occurredAt: tx.occurredAt,
+                    notes: tx.notes,
+                    tags: tx.tags,
+                    createdAt: tx.createdAt,
+                    updatedAt: now,
+                  ),
+                );
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Transaction restored. Balance updated.'),
+                  ),
+                );
+              } catch (_) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Could not restore this entry. Check available funds.',
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+        ),
+      );
     }
   }
 }

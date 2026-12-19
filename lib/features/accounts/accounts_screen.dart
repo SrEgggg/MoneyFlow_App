@@ -29,6 +29,12 @@ class _AccountDelete extends _AccountDialogResult {
   const _AccountDelete(this.id);
 }
 
+class _AccountToggleArchive extends _AccountDialogResult {
+  final String name;
+  final bool archive;
+  const _AccountToggleArchive(this.name, this.archive);
+}
+
 /// Full CRUD view for the user's financial accounts. Grouped by
 /// [AccountType] so the page mirrors the Home overview layout.
 ///
@@ -104,6 +110,15 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             );
           }
 
+          final archivedSet =
+              ref.watch(devicePrefsProvider).valueOrNull?.archivedAccounts ??
+              const <String>{};
+          final activeAccounts = accounts
+              .where((a) => !archivedSet.contains(a.name))
+              .toList();
+          final archivedAccounts = accounts
+              .where((a) => archivedSet.contains(a.name))
+              .toList();
           final totalBalance = accounts.fold<double>(
             0,
             (acc, a) => acc + a.balance,
@@ -126,7 +141,11 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
               AsyncAction(
                 action: () => showDialog<void>(
                   context: context,
-                  builder: (_) => MoneyMovementDialog(accounts: accounts),
+                  builder: (_) => MoneyMovementDialog(
+                    accounts: activeAccounts.isNotEmpty
+                        ? activeAccounts
+                        : accounts,
+                  ),
                 ),
                 builder: (busy, run) => FilledButton.icon(
                   onPressed: busy ? null : run,
@@ -135,22 +154,63 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              SectionCard(
-                title: 'Your accounts',
-                child: Column(
-                  children: [
-                    for (var i = 0; i < accounts.length; i++) ...[
-                      AccountTile(
-                        account: accounts[i],
-                        onTap: _busy
-                            ? null
-                            : () => _open(context, ref, existing: accounts[i]),
-                      ),
-                      if (i < accounts.length - 1) const Divider(height: 1),
+              if (activeAccounts.isNotEmpty)
+                SectionCard(
+                  title: 'Your accounts',
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < activeAccounts.length; i++) ...[
+                        AccountTile(
+                          account: activeAccounts[i],
+                          onTap: _busy
+                              ? null
+                              : () => _open(
+                                  context,
+                                  ref,
+                                  existing: activeAccounts[i],
+                                ),
+                        ),
+                        if (i < activeAccounts.length - 1)
+                          const Divider(height: 1),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              if (archivedAccounts.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SectionCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    title: Text(
+                      'Archived accounts (${archivedAccounts.length})',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    children: [
+                      for (final a in archivedAccounts)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(a.name),
+                          subtitle: Text(Money.of(context).format(a.balance)),
+                          trailing: TextButton(
+                            onPressed: () => ref
+                                .read(devicePrefsProvider.notifier)
+                                .setAccountArchived(a.name, false),
+                            child: const Text('Restore'),
+                          ),
+                          onTap: _busy
+                              ? null
+                              : () => _open(context, ref, existing: a),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           );
         },
@@ -239,6 +299,14 @@ Future<void> _openAccountDialog(
   final linked =
       existing != null &&
       await ref.read(accountRepoProvider).hasLinkedRecords(existing.name);
+  final isArchived =
+      existing != null &&
+      (ref
+              .read(devicePrefsProvider)
+              .valueOrNull
+              ?.archivedAccounts
+              .contains(existing.name) ??
+          false);
   if (!context.mounted) return;
   final result = await showDialog<_AccountDialogResult>(
     context: context,
@@ -247,6 +315,7 @@ Future<void> _openAccountDialog(
       presetType: presetType,
       accounts: ref.read(accountsProvider).valueOrNull ?? [],
       hasLinkedRecords: linked,
+      isArchived: isArchived,
     ),
   );
   if (result == null) return;
@@ -262,6 +331,10 @@ Future<void> _openAccountDialog(
       }
     } else if (result is _AccountDelete) {
       await notifier.remove(result.id);
+    } else if (result is _AccountToggleArchive) {
+      await ref
+          .read(devicePrefsProvider.notifier)
+          .setAccountArchived(result.name, result.archive);
     }
     // Recompute the home summary so streaks and insights stay in sync.
     ref.invalidate(homeSummaryProvider);
@@ -271,6 +344,8 @@ Future<void> _openAccountDialog(
           content: Text(
             result is _AccountDelete
                 ? 'Account deleted'
+                : result is _AccountToggleArchive
+                ? (result.archive ? 'Account archived' : 'Account restored')
                 : existing == null
                 ? 'Account added'
                 : 'Account updated',
@@ -294,11 +369,13 @@ class _AccountDialog extends StatefulWidget {
   final AccountType? presetType;
   final List<AccountRecord> accounts;
   final bool hasLinkedRecords;
+  final bool isArchived;
   const _AccountDialog({
     this.existing,
     this.presetType,
     required this.accounts,
     required this.hasLinkedRecords,
+    this.isArchived = false,
   });
 
   @override
@@ -323,6 +400,7 @@ class _AccountDialogState extends State<_AccountDialog> {
   late Color _color;
   bool _confirming = false;
   bool _submitted = false;
+  String? _archiveError;
 
   @override
   void initState() {
@@ -541,18 +619,44 @@ class _AccountDialogState extends State<_AccountDialog> {
                   ),
               ],
             ),
+            if (_archiveError != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _archiveError!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 13,
+                ),
+              ),
+            ],
           ],
         ),
       ),
       actions: [
-        if (isEdit)
+        if (isEdit && widget.hasLinkedRecords)
+          TextButton(
+            onPressed: () {
+              final existing = widget.existing!;
+              if (!widget.isArchived && existing.balance.abs() >= 0.005) {
+                setState(
+                  () => _archiveError =
+                      'Transfer or zero this balance before archiving.',
+                );
+                return;
+              }
+              Navigator.pop(
+                context,
+                _AccountToggleArchive(existing.name, !widget.isArchived),
+              );
+            },
+            child: Text(widget.isArchived ? 'Restore' : 'Archive'),
+          )
+        else if (isEdit)
           TextButton(
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
-            onPressed: widget.hasLinkedRecords
-                ? null
-                : () => _confirmDelete(context),
+            onPressed: () => _confirmDelete(context),
             child: const Text('Delete'),
           ),
         TextButton(

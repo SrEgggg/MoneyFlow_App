@@ -12,6 +12,9 @@ class D {
 
   static String fullDate(DateTime d) => DateFormat('MMMM d, yyyy').format(d);
 
+  static String ledgerDate(DateTime d) =>
+      DateFormat('d MMM yyyy | EEEE').format(d);
+
   static String dayOfWeek(DateTime d) => DateFormat('EEE').format(d);
 
   static String dayMonth(DateTime d) => DateFormat('MMM d').format(d);

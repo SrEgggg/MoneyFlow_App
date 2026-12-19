@@ -13,6 +13,7 @@ import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money.dart';
 import '../../../data/models/enums.dart';
 import '../../../data/models/models.dart';
+import '../../../data/repositories/device_prefs_repo.dart';
 import '../../../providers.dart';
 
 /// Quick-Add form. Optimized for under-3-second entry:
@@ -298,9 +299,31 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
     if (picked != null) setState(() => _date = picked);
   }
 
+  void _applyTemplate(BuildContext context, QuickTemplate t) {
+    if (_saving) return;
+    final availableCats = Categories.available(context, t.type.name);
+    setState(() {
+      _type = t.type;
+      _amountCtrl.text = t.amount % 1 == 0
+          ? t.amount.toStringAsFixed(0)
+          : t.amount.toStringAsFixed(2);
+      if (widget.accounts.any((a) => a.name == t.account)) {
+        _accountId = t.account;
+      }
+      if (availableCats.any((c) => c.id == t.category)) {
+        _categoryId = t.category;
+      } else {
+        _categoryId = availableCats.first.id;
+      }
+      _notesCtrl.text = t.notes ?? '';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     _applyStoredDefaults(context);
+    final templates =
+        ref.watch(devicePrefsProvider).valueOrNull?.templates ?? const [];
     final categories = Categories.available(context, _type.name);
     if (_categoryId != null && !categories.any((c) => c.id == _categoryId)) {
       _categoryId = categories.first.id;
@@ -340,6 +363,31 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
                   if (!_saving) _setType(type);
                 },
               ),
+              if (templates.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const _Label(text: 'Quick presets'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final preset in templates)
+                      InputChip(
+                        label: Text(
+                          '${preset.label} · ${Money.of(context).compact(preset.amount)}',
+                        ),
+                        onPressed: _saving
+                            ? null
+                            : () => _applyTemplate(context, preset),
+                        onDeleted: _saving
+                            ? null
+                            : () => ref
+                                  .read(devicePrefsProvider.notifier)
+                                  .removeTemplate(preset.id),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
 
               // Amount
@@ -350,7 +398,9 @@ class _QuickAddFormState extends ConsumerState<QuickAddForm> {
                 onSubmitted: (_) => _amountFocus.unfocus(),
                 focusNode: _amountFocus,
                 autofocus: true,
-                keyboardType: TextInputType.text,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.+\-*/×÷− ]')),
                 ],
